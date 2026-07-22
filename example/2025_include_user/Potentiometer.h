@@ -1,4 +1,0 @@
-#ifndef POTENTIOMETER_H
-#define POTENTIOMETER_H
-
-#endif //POTENTIOMETER_H
