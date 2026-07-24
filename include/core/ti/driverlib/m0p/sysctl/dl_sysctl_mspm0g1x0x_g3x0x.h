@@ -1966,6 +1966,11 @@ void DL_SYSCTL_setHFCLKSourceHFXTParams(
  *
  *  @sa DL_SYSCTL_getClockStatus
  */
+__STATIC_INLINE void DL_SYSCTL_enableSYSPLL(void)
+{
+    SYSCTL->SOCLOCK.HSCLKEN |= SYSCTL_HSCLKEN_SYSPLLEN_ENABLE;
+}
+
 __STATIC_INLINE void DL_SYSCTL_disableSYSPLL(void)
 {
     SYSCTL->SOCLOCK.HSCLKEN &= ~(SYSCTL_HSCLKEN_SYSPLLEN_MASK);
@@ -2749,3 +2754,4 @@ __STATIC_INLINE bool DL_SYSCTL_isExecuteFromUpperFlashBank(void)
 
 #endif /* ti_dl_m0p_dl_sysctl_sysctl__include */
 /** @}*/
+

@@ -75,7 +75,14 @@ extern "C" {
 
 
 #define CPUCLK_FREQ                                                     80000000
+/* Defines for SYSPLL_ERR_01 Workaround */
+/* Represent 1.000 as 1000 */
+#define FLOAT_TO_INT_SCALE                                               (1000U)
+#define FCC_EXPECTED_RATIO                                                  2500
+#define FCC_UPPER_BOUND                       (FCC_EXPECTED_RATIO * (1 + 0.003))
+#define FCC_LOWER_BOUND                       (FCC_EXPECTED_RATIO * (1 - 0.003))
 
+bool SYSCFG_DL_SYSCTL_SYSPLL_init(void);
 
 
 /* Defines for Motor */
@@ -84,16 +91,16 @@ extern "C" {
 #define Motor_INST_INT_IRQN                                     (TIMA1_INT_IRQn)
 #define Motor_INST_CLK_FREQ                                             10000000
 /* GPIO defines for channel 0 */
-#define GPIO_Motor_C0_PORT                                                 GPIOA
-#define GPIO_Motor_C0_PIN                                         DL_GPIO_PIN_17
-#define GPIO_Motor_C0_IOMUX                                      (IOMUX_PINCM39)
-#define GPIO_Motor_C0_IOMUX_FUNC                     IOMUX_PINCM39_PF_TIMA1_CCP0
+#define GPIO_Motor_C0_PORT                                                 GPIOB
+#define GPIO_Motor_C0_PIN                                          DL_GPIO_PIN_4
+#define GPIO_Motor_C0_IOMUX                                      (IOMUX_PINCM17)
+#define GPIO_Motor_C0_IOMUX_FUNC                     IOMUX_PINCM17_PF_TIMA1_CCP0
 #define GPIO_Motor_C0_IDX                                    DL_TIMER_CC_0_INDEX
 /* GPIO defines for channel 1 */
-#define GPIO_Motor_C1_PORT                                                 GPIOA
-#define GPIO_Motor_C1_PIN                                         DL_GPIO_PIN_16
-#define GPIO_Motor_C1_IOMUX                                      (IOMUX_PINCM38)
-#define GPIO_Motor_C1_IOMUX_FUNC                     IOMUX_PINCM38_PF_TIMA1_CCP1
+#define GPIO_Motor_C1_PORT                                                 GPIOB
+#define GPIO_Motor_C1_PIN                                          DL_GPIO_PIN_1
+#define GPIO_Motor_C1_IOMUX                                      (IOMUX_PINCM13)
+#define GPIO_Motor_C1_IOMUX_FUNC                     IOMUX_PINCM13_PF_TIMA1_CCP1
 #define GPIO_Motor_C1_IDX                                    DL_TIMER_CC_1_INDEX
 
 /* Defines for Beep */
@@ -128,29 +135,6 @@ extern "C" {
 
 
 
-/* Defines for Encoder1_TIM */
-#define Encoder1_TIM_INST                                                (TIMG7)
-#define Encoder1_TIM_INST_IRQHandler                            TIMG7_IRQHandler
-#define Encoder1_TIM_INST_INT_IRQN                              (TIMG7_INT_IRQn)
-/* GPIO defines for channel 0 */
-#define GPIO_Encoder1_TIM_C0_PORT                                          GPIOA
-#define GPIO_Encoder1_TIM_C0_PIN                                  DL_GPIO_PIN_28
-#define GPIO_Encoder1_TIM_C0_IOMUX                                (IOMUX_PINCM3)
-#define GPIO_Encoder1_TIM_C0_IOMUX_FUNC               IOMUX_PINCM3_PF_TIMG7_CCP0
-
-/* Defines for Encoder2_TIM */
-#define Encoder2_TIM_INST                                                (TIMA0)
-#define Encoder2_TIM_INST_IRQHandler                            TIMA0_IRQHandler
-#define Encoder2_TIM_INST_INT_IRQN                              (TIMA0_INT_IRQn)
-/* GPIO defines for channel 0 */
-#define GPIO_Encoder2_TIM_C0_PORT                                          GPIOA
-#define GPIO_Encoder2_TIM_C0_PIN                                   DL_GPIO_PIN_8
-#define GPIO_Encoder2_TIM_C0_IOMUX                               (IOMUX_PINCM19)
-#define GPIO_Encoder2_TIM_C0_IOMUX_FUNC              IOMUX_PINCM19_PF_TIMA0_CCP0
-
-
-
-
 /* Defines for Encoder_Count */
 #define Encoder_Count_INST                                               (TIMG0)
 #define Encoder_Count_INST_IRQHandler                           TIMG0_IRQHandler
@@ -166,13 +150,13 @@ extern "C" {
 #define I2C_0_INST_INT_IRQN                                        I2C0_INT_IRQn
 #define I2C_0_BUS_SPEED_HZ                                                100000
 #define GPIO_I2C_0_SDA_PORT                                                GPIOA
-#define GPIO_I2C_0_SDA_PIN                                         DL_GPIO_PIN_0
-#define GPIO_I2C_0_IOMUX_SDA                                      (IOMUX_PINCM1)
-#define GPIO_I2C_0_IOMUX_SDA_FUNC                       IOMUX_PINCM1_PF_I2C0_SDA
+#define GPIO_I2C_0_SDA_PIN                                        DL_GPIO_PIN_28
+#define GPIO_I2C_0_IOMUX_SDA                                      (IOMUX_PINCM3)
+#define GPIO_I2C_0_IOMUX_SDA_FUNC                       IOMUX_PINCM3_PF_I2C0_SDA
 #define GPIO_I2C_0_SCL_PORT                                                GPIOA
-#define GPIO_I2C_0_SCL_PIN                                         DL_GPIO_PIN_1
-#define GPIO_I2C_0_IOMUX_SCL                                      (IOMUX_PINCM2)
-#define GPIO_I2C_0_IOMUX_SCL_FUNC                       IOMUX_PINCM2_PF_I2C0_SCL
+#define GPIO_I2C_0_SCL_PIN                                        DL_GPIO_PIN_31
+#define GPIO_I2C_0_IOMUX_SCL                                      (IOMUX_PINCM6)
+#define GPIO_I2C_0_IOMUX_SCL_FUNC                       IOMUX_PINCM6_PF_I2C0_SCL
 
 /* Defines for I2C_1 */
 #define I2C_1_INST                                                          I2C1
@@ -237,39 +221,27 @@ extern "C" {
 #define HOST_BAUD_RATE                                                  (115200)
 #define HOST_IBRD_4_MHZ_115200_BAUD                                          (2)
 #define HOST_FBRD_4_MHZ_115200_BAUD                                         (11)
-/* Defines for Stepmotor */
-#define Stepmotor_INST                                                     UART1
-#define Stepmotor_INST_FREQUENCY                                         4000000
-#define Stepmotor_INST_IRQHandler                               UART1_IRQHandler
-#define Stepmotor_INST_INT_IRQN                                   UART1_INT_IRQn
-#define GPIO_Stepmotor_RX_PORT                                             GPIOB
-#define GPIO_Stepmotor_TX_PORT                                             GPIOB
-#define GPIO_Stepmotor_RX_PIN                                      DL_GPIO_PIN_5
-#define GPIO_Stepmotor_TX_PIN                                      DL_GPIO_PIN_4
-#define GPIO_Stepmotor_IOMUX_RX                                  (IOMUX_PINCM18)
-#define GPIO_Stepmotor_IOMUX_TX                                  (IOMUX_PINCM17)
-#define GPIO_Stepmotor_IOMUX_RX_FUNC                   IOMUX_PINCM18_PF_UART1_RX
-#define GPIO_Stepmotor_IOMUX_TX_FUNC                   IOMUX_PINCM17_PF_UART1_TX
-#define Stepmotor_BAUD_RATE                                             (115200)
-#define Stepmotor_IBRD_4_MHZ_115200_BAUD                                     (2)
-#define Stepmotor_FBRD_4_MHZ_115200_BAUD                                    (11)
+/* Defines for Bluetooth */
+#define Bluetooth_INST                                                     UART1
+#define Bluetooth_INST_FREQUENCY                                         4000000
+#define Bluetooth_INST_IRQHandler                               UART1_IRQHandler
+#define Bluetooth_INST_INT_IRQN                                   UART1_INT_IRQn
+#define GPIO_Bluetooth_RX_PORT                                             GPIOB
+#define GPIO_Bluetooth_TX_PORT                                             GPIOB
+#define GPIO_Bluetooth_RX_PIN                                      DL_GPIO_PIN_7
+#define GPIO_Bluetooth_TX_PIN                                      DL_GPIO_PIN_6
+#define GPIO_Bluetooth_IOMUX_RX                                  (IOMUX_PINCM24)
+#define GPIO_Bluetooth_IOMUX_TX                                  (IOMUX_PINCM23)
+#define GPIO_Bluetooth_IOMUX_RX_FUNC                   IOMUX_PINCM24_PF_UART1_RX
+#define GPIO_Bluetooth_IOMUX_TX_FUNC                   IOMUX_PINCM23_PF_UART1_TX
+#define Bluetooth_BAUD_RATE                                               (9600)
+#define Bluetooth_IBRD_4_MHZ_9600_BAUD                                      (26)
+#define Bluetooth_FBRD_4_MHZ_9600_BAUD                                       (3)
 
 
 
 
 
-/* Port definition for Pin Group Encoder1_GPIO */
-#define Encoder1_GPIO_PORT                                               (GPIOA)
-
-/* Defines for Encoder1B_GPIO: GPIOA.31 with pinCMx 6 on package pin 39 */
-#define Encoder1_GPIO_Encoder1B_GPIO_PIN                        (DL_GPIO_PIN_31)
-#define Encoder1_GPIO_Encoder1B_GPIO_IOMUX                        (IOMUX_PINCM6)
-/* Port definition for Pin Group Encoder2_GPIO */
-#define Encoder2_GPIO_PORT                                               (GPIOA)
-
-/* Defines for Encoder2B_GPIO: GPIOA.9 with pinCMx 20 on package pin 55 */
-#define Encoder2_GPIO_Encoder2B_GPIO_PIN                         (DL_GPIO_PIN_9)
-#define Encoder2_GPIO_Encoder2B_GPIO_IOMUX                       (IOMUX_PINCM20)
 /* Port definition for Pin Group Lights */
 #define Lights_PORT                                                      (GPIOA)
 
@@ -282,88 +254,109 @@ extern "C" {
 /* Defines for Board: GPIOB.22 with pinCMx 50 on package pin 21 */
 #define LED_Board_PIN                                           (DL_GPIO_PIN_22)
 #define LED_Board_IOMUX                                          (IOMUX_PINCM50)
-/* Defines for Led1: GPIOB.25 with pinCMx 56 on package pin 27 */
-#define LED_Led1_PIN                                            (DL_GPIO_PIN_25)
-#define LED_Led1_IOMUX                                           (IOMUX_PINCM56)
-/* Defines for Led2: GPIOB.23 with pinCMx 51 on package pin 22 */
-#define LED_Led2_PIN                                            (DL_GPIO_PIN_23)
-#define LED_Led2_IOMUX                                           (IOMUX_PINCM51)
-/* Defines for Led3: GPIOB.20 with pinCMx 48 on package pin 19 */
-#define LED_Led3_PIN                                            (DL_GPIO_PIN_20)
-#define LED_Led3_IOMUX                                           (IOMUX_PINCM48)
-/* Defines for Key1: GPIOA.7 with pinCMx 14 on package pin 49 */
+/* Defines for Led1: GPIOB.11 with pinCMx 28 on package pin 63 */
+#define LED_Led1_PIN                                            (DL_GPIO_PIN_11)
+#define LED_Led1_IOMUX                                           (IOMUX_PINCM28)
+/* Defines for Led2: GPIOB.21 with pinCMx 49 on package pin 20 */
+#define LED_Led2_PIN                                            (DL_GPIO_PIN_21)
+#define LED_Led2_IOMUX                                           (IOMUX_PINCM49)
+/* Defines for Buzzer: GPIOB.17 with pinCMx 43 on package pin 14 */
+#define LED_Buzzer_PIN                                          (DL_GPIO_PIN_17)
+#define LED_Buzzer_IOMUX                                         (IOMUX_PINCM43)
+/* Defines for LeftA: GPIOA.15 with pinCMx 37 on package pin 8 */
+#define Encoder_LeftA_PORT                                               (GPIOA)
+// groups represented: ["Key","Encoder"]
+// pins affected: ["Key1","Key2","Key4","LeftA","RightA"]
+#define GPIO_MULTIPLE_GPIOA_INT_IRQN                            (GPIOA_INT_IRQn)
+#define GPIO_MULTIPLE_GPIOA_INT_IIDX            (DL_INTERRUPT_GROUP1_IIDX_GPIOA)
+#define Encoder_LeftA_IIDX                                  (DL_GPIO_IIDX_DIO15)
+#define Encoder_LeftA_PIN                                       (DL_GPIO_PIN_15)
+#define Encoder_LeftA_IOMUX                                      (IOMUX_PINCM37)
+/* Defines for LeftB: GPIOA.16 with pinCMx 38 on package pin 9 */
+#define Encoder_LeftB_PORT                                               (GPIOA)
+#define Encoder_LeftB_PIN                                       (DL_GPIO_PIN_16)
+#define Encoder_LeftB_IOMUX                                      (IOMUX_PINCM38)
+/* Defines for RightA: GPIOA.17 with pinCMx 39 on package pin 10 */
+#define Encoder_RightA_PORT                                              (GPIOA)
+#define Encoder_RightA_IIDX                                 (DL_GPIO_IIDX_DIO17)
+#define Encoder_RightA_PIN                                      (DL_GPIO_PIN_17)
+#define Encoder_RightA_IOMUX                                     (IOMUX_PINCM39)
+/* Defines for RightB: GPIOB.9 with pinCMx 26 on package pin 61 */
+#define Encoder_RightB_PORT                                              (GPIOB)
+#define Encoder_RightB_PIN                                       (DL_GPIO_PIN_9)
+#define Encoder_RightB_IOMUX                                     (IOMUX_PINCM26)
+/* Defines for Key1: GPIOA.25 with pinCMx 55 on package pin 26 */
 #define Key_Key1_PORT                                                    (GPIOA)
-// pins affected by this interrupt request:["Key1"]
-#define Key_GPIOA_INT_IRQN                                      (GPIOA_INT_IRQn)
-#define Key_GPIOA_INT_IIDX                      (DL_INTERRUPT_GROUP1_IIDX_GPIOA)
-#define Key_Key1_IIDX                                        (DL_GPIO_IIDX_DIO7)
-#define Key_Key1_PIN                                             (DL_GPIO_PIN_7)
-#define Key_Key1_IOMUX                                           (IOMUX_PINCM14)
-/* Defines for Key2: GPIOB.10 with pinCMx 27 on package pin 62 */
-#define Key_Key2_PORT                                                    (GPIOB)
-// groups represented: ["Tracker","Key"]
-// pins affected: ["Track1","Track2","Track3","Track4","Track5","Track6","Track7","Key2","Key3","Key4"]
-#define GPIO_MULTIPLE_GPIOB_INT_IRQN                            (GPIOB_INT_IRQn)
-#define GPIO_MULTIPLE_GPIOB_INT_IIDX            (DL_INTERRUPT_GROUP1_IIDX_GPIOB)
-#define Key_Key2_IIDX                                       (DL_GPIO_IIDX_DIO10)
-#define Key_Key2_PIN                                            (DL_GPIO_PIN_10)
-#define Key_Key2_IOMUX                                           (IOMUX_PINCM27)
-/* Defines for Key3: GPIOB.11 with pinCMx 28 on package pin 63 */
+#define Key_Key1_IIDX                                       (DL_GPIO_IIDX_DIO25)
+#define Key_Key1_PIN                                            (DL_GPIO_PIN_25)
+#define Key_Key1_IOMUX                                           (IOMUX_PINCM55)
+/* Defines for Key2: GPIOA.26 with pinCMx 59 on package pin 30 */
+#define Key_Key2_PORT                                                    (GPIOA)
+#define Key_Key2_IIDX                                       (DL_GPIO_IIDX_DIO26)
+#define Key_Key2_PIN                                            (DL_GPIO_PIN_26)
+#define Key_Key2_IOMUX                                           (IOMUX_PINCM59)
+/* Defines for Key3: GPIOB.23 with pinCMx 51 on package pin 22 */
 #define Key_Key3_PORT                                                    (GPIOB)
-#define Key_Key3_IIDX                                       (DL_GPIO_IIDX_DIO11)
-#define Key_Key3_PIN                                            (DL_GPIO_PIN_11)
-#define Key_Key3_IOMUX                                           (IOMUX_PINCM28)
-/* Defines for Key4: GPIOB.14 with pinCMx 31 on package pin 2 */
-#define Key_Key4_PORT                                                    (GPIOB)
-#define Key_Key4_IIDX                                       (DL_GPIO_IIDX_DIO14)
-#define Key_Key4_PIN                                            (DL_GPIO_PIN_14)
-#define Key_Key4_IOMUX                                           (IOMUX_PINCM31)
-/* Port definition for Pin Group MotorDirection */
-#define MotorDirection_PORT                                              (GPIOA)
-
-/* Defines for AIN1: GPIOA.14 with pinCMx 36 on package pin 7 */
-#define MotorDirection_AIN1_PIN                                 (DL_GPIO_PIN_14)
-#define MotorDirection_AIN1_IOMUX                                (IOMUX_PINCM36)
-/* Defines for AIN2: GPIOA.15 with pinCMx 37 on package pin 8 */
-#define MotorDirection_AIN2_PIN                                 (DL_GPIO_PIN_15)
-#define MotorDirection_AIN2_IOMUX                                (IOMUX_PINCM37)
-/* Defines for BIN1: GPIOA.12 with pinCMx 34 on package pin 5 */
-#define MotorDirection_BIN1_PIN                                 (DL_GPIO_PIN_12)
-#define MotorDirection_BIN1_IOMUX                                (IOMUX_PINCM34)
-/* Defines for BIN2: GPIOA.13 with pinCMx 35 on package pin 6 */
-#define MotorDirection_BIN2_PIN                                 (DL_GPIO_PIN_13)
-#define MotorDirection_BIN2_IOMUX                                (IOMUX_PINCM35)
-/* Port definition for Pin Group Tracker */
-#define Tracker_PORT                                                     (GPIOB)
-
-/* Defines for Track1: GPIOB.0 with pinCMx 12 on package pin 47 */
-#define Tracker_Track1_IIDX                                  (DL_GPIO_IIDX_DIO0)
-#define Tracker_Track1_PIN                                       (DL_GPIO_PIN_0)
-#define Tracker_Track1_IOMUX                                     (IOMUX_PINCM12)
-/* Defines for Track2: GPIOB.1 with pinCMx 13 on package pin 48 */
-#define Tracker_Track2_IIDX                                  (DL_GPIO_IIDX_DIO1)
-#define Tracker_Track2_PIN                                       (DL_GPIO_PIN_1)
-#define Tracker_Track2_IOMUX                                     (IOMUX_PINCM13)
-/* Defines for Track3: GPIOB.21 with pinCMx 49 on package pin 20 */
-#define Tracker_Track3_IIDX                                 (DL_GPIO_IIDX_DIO21)
-#define Tracker_Track3_PIN                                      (DL_GPIO_PIN_21)
-#define Tracker_Track3_IOMUX                                     (IOMUX_PINCM49)
-/* Defines for Track4: GPIOB.24 with pinCMx 52 on package pin 23 */
-#define Tracker_Track4_IIDX                                 (DL_GPIO_IIDX_DIO24)
-#define Tracker_Track4_PIN                                      (DL_GPIO_PIN_24)
-#define Tracker_Track4_IOMUX                                     (IOMUX_PINCM52)
-/* Defines for Track5: GPIOB.17 with pinCMx 43 on package pin 14 */
-#define Tracker_Track5_IIDX                                 (DL_GPIO_IIDX_DIO17)
-#define Tracker_Track5_PIN                                      (DL_GPIO_PIN_17)
-#define Tracker_Track5_IOMUX                                     (IOMUX_PINCM43)
+// pins affected by this interrupt request:["Key3"]
+#define Key_GPIOB_INT_IRQN                                      (GPIOB_INT_IRQn)
+#define Key_GPIOB_INT_IIDX                      (DL_INTERRUPT_GROUP1_IIDX_GPIOB)
+#define Key_Key3_IIDX                                       (DL_GPIO_IIDX_DIO23)
+#define Key_Key3_PIN                                            (DL_GPIO_PIN_23)
+#define Key_Key3_IOMUX                                           (IOMUX_PINCM51)
+/* Defines for Key4: GPIOA.29 with pinCMx 4 on package pin 36 */
+#define Key_Key4_PORT                                                    (GPIOA)
+#define Key_Key4_IIDX                                       (DL_GPIO_IIDX_DIO29)
+#define Key_Key4_PIN                                            (DL_GPIO_PIN_29)
+#define Key_Key4_IOMUX                                            (IOMUX_PINCM4)
+/* Defines for AIN1: GPIOA.13 with pinCMx 35 on package pin 6 */
+#define MotorDirection_AIN1_PORT                                         (GPIOA)
+#define MotorDirection_AIN1_PIN                                 (DL_GPIO_PIN_13)
+#define MotorDirection_AIN1_IOMUX                                (IOMUX_PINCM35)
+/* Defines for AIN2: GPIOA.12 with pinCMx 34 on package pin 5 */
+#define MotorDirection_AIN2_PORT                                         (GPIOA)
+#define MotorDirection_AIN2_PIN                                 (DL_GPIO_PIN_12)
+#define MotorDirection_AIN2_IOMUX                                (IOMUX_PINCM34)
+/* Defines for BIN1: GPIOB.0 with pinCMx 12 on package pin 47 */
+#define MotorDirection_BIN1_PORT                                         (GPIOB)
+#define MotorDirection_BIN1_PIN                                  (DL_GPIO_PIN_0)
+#define MotorDirection_BIN1_IOMUX                                (IOMUX_PINCM12)
+/* Defines for BIN2: GPIOB.8 with pinCMx 25 on package pin 60 */
+#define MotorDirection_BIN2_PORT                                         (GPIOB)
+#define MotorDirection_BIN2_PIN                                  (DL_GPIO_PIN_8)
+#define MotorDirection_BIN2_IOMUX                                (IOMUX_PINCM25)
+/* Defines for Track1: GPIOA.24 with pinCMx 54 on package pin 25 */
+#define Tracker_Track1_PORT                                              (GPIOA)
+#define Tracker_Track1_PIN                                      (DL_GPIO_PIN_24)
+#define Tracker_Track1_IOMUX                                     (IOMUX_PINCM54)
+/* Defines for Track2: GPIOB.25 with pinCMx 56 on package pin 27 */
+#define Tracker_Track2_PORT                                              (GPIOB)
+#define Tracker_Track2_PIN                                      (DL_GPIO_PIN_25)
+#define Tracker_Track2_IOMUX                                     (IOMUX_PINCM56)
+/* Defines for Track3: GPIOB.24 with pinCMx 52 on package pin 23 */
+#define Tracker_Track3_PORT                                              (GPIOB)
+#define Tracker_Track3_PIN                                      (DL_GPIO_PIN_24)
+#define Tracker_Track3_IOMUX                                     (IOMUX_PINCM52)
+/* Defines for Track4: GPIOB.20 with pinCMx 48 on package pin 19 */
+#define Tracker_Track4_PORT                                              (GPIOB)
+#define Tracker_Track4_PIN                                      (DL_GPIO_PIN_20)
+#define Tracker_Track4_IOMUX                                     (IOMUX_PINCM48)
+/* Defines for Track5: GPIOA.14 with pinCMx 36 on package pin 7 */
+#define Tracker_Track5_PORT                                              (GPIOA)
+#define Tracker_Track5_PIN                                      (DL_GPIO_PIN_14)
+#define Tracker_Track5_IOMUX                                     (IOMUX_PINCM36)
 /* Defines for Track6: GPIOB.18 with pinCMx 44 on package pin 15 */
-#define Tracker_Track6_IIDX                                 (DL_GPIO_IIDX_DIO18)
+#define Tracker_Track6_PORT                                              (GPIOB)
 #define Tracker_Track6_PIN                                      (DL_GPIO_PIN_18)
 #define Tracker_Track6_IOMUX                                     (IOMUX_PINCM44)
 /* Defines for Track7: GPIOB.19 with pinCMx 45 on package pin 16 */
-#define Tracker_Track7_IIDX                                 (DL_GPIO_IIDX_DIO19)
+#define Tracker_Track7_PORT                                              (GPIOB)
 #define Tracker_Track7_PIN                                      (DL_GPIO_PIN_19)
 #define Tracker_Track7_IOMUX                                     (IOMUX_PINCM45)
+/* Defines for Track8: GPIOA.30 with pinCMx 5 on package pin 37 */
+#define Tracker_Track8_PORT                                              (GPIOA)
+#define Tracker_Track8_PIN                                      (DL_GPIO_PIN_30)
+#define Tracker_Track8_IOMUX                                      (IOMUX_PINCM5)
+
 
 /* clang-format on */
 
@@ -371,18 +364,18 @@ void SYSCFG_DL_init(void);
 void SYSCFG_DL_initPower(void);
 void SYSCFG_DL_GPIO_init(void);
 void SYSCFG_DL_SYSCTL_init(void);
+
+bool SYSCFG_DL_SYSCTL_SYSPLL_init(void);
 void SYSCFG_DL_Motor_init(void);
 void SYSCFG_DL_Beep_init(void);
 void SYSCFG_DL_Servo_init(void);
-void SYSCFG_DL_Encoder1_TIM_init(void);
-void SYSCFG_DL_Encoder2_TIM_init(void);
 void SYSCFG_DL_Encoder_Count_init(void);
 void SYSCFG_DL_I2C_0_init(void);
 void SYSCFG_DL_I2C_1_init(void);
 void SYSCFG_DL_PRINTF_init(void);
 void SYSCFG_DL_IMU_init(void);
 void SYSCFG_DL_HOST_init(void);
-void SYSCFG_DL_Stepmotor_init(void);
+void SYSCFG_DL_Bluetooth_init(void);
 
 
 bool SYSCFG_DL_saveConfiguration(void);

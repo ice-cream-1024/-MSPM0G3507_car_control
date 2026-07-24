@@ -11,10 +11,10 @@ void Led::on(const uint8_t id) {
             DL_GPIO_clearPins(LED_PORT, LED_Led1_PIN);
             break;
         case LED2:
-            DL_GPIO_setPins(LED_PORT, LED_Led2_PIN);
+            DL_GPIO_clearPins(LED_PORT, LED_Led2_PIN);
             break;
-        case LED3:
-            DL_GPIO_clearPins(LED_PORT, LED_Led3_PIN);
+        case BUZZER:
+            buzzerOn();
             break;
         default: {}
     }
@@ -29,11 +29,19 @@ void Led::off(const uint8_t id) {
             DL_GPIO_setPins(LED_PORT, LED_Led1_PIN);
             break;
         case LED2:
-            DL_GPIO_clearPins(LED_PORT, LED_Led2_PIN);
+            DL_GPIO_setPins(LED_PORT, LED_Led2_PIN);
             break;
-        case LED3:
-            DL_GPIO_setPins(LED_PORT, LED_Led3_PIN);
+        case BUZZER:
+            buzzerOff();
             break;
         default: {}
     }
+}
+
+void Led::buzzerOn() {
+    DL_GPIO_setPins(LED_PORT, LED_Buzzer_PIN);
+}
+
+void Led::buzzerOff() {
+    DL_GPIO_clearPins(LED_PORT, LED_Buzzer_PIN);
 }

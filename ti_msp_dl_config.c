@@ -42,8 +42,6 @@
 
 DL_TimerA_backupConfig gMotorBackup;
 DL_TimerG_backupConfig gBeepBackup;
-DL_TimerG_backupConfig gEncoder1_TIMBackup;
-DL_TimerA_backupConfig gEncoder2_TIMBackup;
 DL_UART_Main_backupConfig gHOSTBackup;
 
 /*
@@ -59,20 +57,16 @@ SYSCONFIG_WEAK void SYSCFG_DL_init(void)
     SYSCFG_DL_Motor_init();
     SYSCFG_DL_Beep_init();
     SYSCFG_DL_Servo_init();
-    SYSCFG_DL_Encoder1_TIM_init();
-    SYSCFG_DL_Encoder2_TIM_init();
     SYSCFG_DL_Encoder_Count_init();
     SYSCFG_DL_I2C_0_init();
     SYSCFG_DL_I2C_1_init();
     SYSCFG_DL_PRINTF_init();
     SYSCFG_DL_IMU_init();
     SYSCFG_DL_HOST_init();
-    SYSCFG_DL_Stepmotor_init();
+    SYSCFG_DL_Bluetooth_init();
     /* Ensure backup structures have no valid state */
 	gMotorBackup.backupRdy 	= false;
 	gBeepBackup.backupRdy 	= false;
-	gEncoder1_TIMBackup.backupRdy 	= false;
-	gEncoder2_TIMBackup.backupRdy 	= false;
 
 	gHOSTBackup.backupRdy 	= false;
 
@@ -87,8 +81,6 @@ SYSCONFIG_WEAK bool SYSCFG_DL_saveConfiguration(void)
 
 	retStatus &= DL_TimerA_saveConfiguration(Motor_INST, &gMotorBackup);
 	retStatus &= DL_TimerG_saveConfiguration(Beep_INST, &gBeepBackup);
-	retStatus &= DL_TimerG_saveConfiguration(Encoder1_TIM_INST, &gEncoder1_TIMBackup);
-	retStatus &= DL_TimerA_saveConfiguration(Encoder2_TIM_INST, &gEncoder2_TIMBackup);
 	retStatus &= DL_UART_Main_saveConfiguration(HOST_INST, &gHOSTBackup);
 
     return retStatus;
@@ -101,8 +93,6 @@ SYSCONFIG_WEAK bool SYSCFG_DL_restoreConfiguration(void)
 
 	retStatus &= DL_TimerA_restoreConfiguration(Motor_INST, &gMotorBackup, false);
 	retStatus &= DL_TimerG_restoreConfiguration(Beep_INST, &gBeepBackup, false);
-	retStatus &= DL_TimerG_restoreConfiguration(Encoder1_TIM_INST, &gEncoder1_TIMBackup, false);
-	retStatus &= DL_TimerA_restoreConfiguration(Encoder2_TIM_INST, &gEncoder2_TIMBackup, false);
 	retStatus &= DL_UART_Main_restoreConfiguration(HOST_INST, &gHOSTBackup);
 
     return retStatus;
@@ -115,30 +105,26 @@ SYSCONFIG_WEAK void SYSCFG_DL_initPower(void)
     DL_TimerA_reset(Motor_INST);
     DL_TimerG_reset(Beep_INST);
     DL_TimerG_reset(Servo_INST);
-    DL_TimerG_reset(Encoder1_TIM_INST);
-    DL_TimerA_reset(Encoder2_TIM_INST);
     DL_TimerG_reset(Encoder_Count_INST);
     DL_I2C_reset(I2C_0_INST);
     DL_I2C_reset(I2C_1_INST);
     DL_UART_Main_reset(PRINTF_INST);
     DL_UART_Main_reset(IMU_INST);
     DL_UART_Main_reset(HOST_INST);
-    DL_UART_Main_reset(Stepmotor_INST);
+    DL_UART_Main_reset(Bluetooth_INST);
 
     DL_GPIO_enablePower(GPIOA);
     DL_GPIO_enablePower(GPIOB);
     DL_TimerA_enablePower(Motor_INST);
     DL_TimerG_enablePower(Beep_INST);
     DL_TimerG_enablePower(Servo_INST);
-    DL_TimerG_enablePower(Encoder1_TIM_INST);
-    DL_TimerA_enablePower(Encoder2_TIM_INST);
     DL_TimerG_enablePower(Encoder_Count_INST);
     DL_I2C_enablePower(I2C_0_INST);
     DL_I2C_enablePower(I2C_1_INST);
     DL_UART_Main_enablePower(PRINTF_INST);
     DL_UART_Main_enablePower(IMU_INST);
     DL_UART_Main_enablePower(HOST_INST);
-    DL_UART_Main_enablePower(Stepmotor_INST);
+    DL_UART_Main_enablePower(Bluetooth_INST);
     delay_cycles(POWER_STARTUP_DELAY);
 }
 
@@ -155,9 +141,6 @@ SYSCONFIG_WEAK void SYSCFG_DL_GPIO_init(void)
     DL_GPIO_enableOutput(GPIO_Servo_C0_PORT, GPIO_Servo_C0_PIN);
     DL_GPIO_initPeripheralOutputFunction(GPIO_Servo_C1_IOMUX,GPIO_Servo_C1_IOMUX_FUNC);
     DL_GPIO_enableOutput(GPIO_Servo_C1_PORT, GPIO_Servo_C1_PIN);
-
-    DL_GPIO_initPeripheralInputFunction(GPIO_Encoder1_TIM_C0_IOMUX,GPIO_Encoder1_TIM_C0_IOMUX_FUNC);
-    DL_GPIO_initPeripheralInputFunction(GPIO_Encoder2_TIM_C0_IOMUX,GPIO_Encoder2_TIM_C0_IOMUX_FUNC);
 
     DL_GPIO_initPeripheralInputFunctionFeatures(GPIO_I2C_0_IOMUX_SDA,
         GPIO_I2C_0_IOMUX_SDA_FUNC, DL_GPIO_INVERSION_DISABLE,
@@ -193,17 +176,9 @@ SYSCONFIG_WEAK void SYSCFG_DL_GPIO_init(void)
     DL_GPIO_initPeripheralInputFunction(
         GPIO_HOST_IOMUX_RX, GPIO_HOST_IOMUX_RX_FUNC);
     DL_GPIO_initPeripheralOutputFunction(
-        GPIO_Stepmotor_IOMUX_TX, GPIO_Stepmotor_IOMUX_TX_FUNC);
+        GPIO_Bluetooth_IOMUX_TX, GPIO_Bluetooth_IOMUX_TX_FUNC);
     DL_GPIO_initPeripheralInputFunction(
-        GPIO_Stepmotor_IOMUX_RX, GPIO_Stepmotor_IOMUX_RX_FUNC);
-
-    DL_GPIO_initDigitalInputFeatures(Encoder1_GPIO_Encoder1B_GPIO_IOMUX,
-		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_NONE,
-		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
-
-    DL_GPIO_initDigitalInputFeatures(Encoder2_GPIO_Encoder2B_GPIO_IOMUX,
-		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_NONE,
-		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
+        GPIO_Bluetooth_IOMUX_RX, GPIO_Bluetooth_IOMUX_RX_FUNC);
 
     DL_GPIO_initDigitalOutputFeatures(Lights_Light_IOMUX,
 		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_DOWN,
@@ -215,22 +190,38 @@ SYSCONFIG_WEAK void SYSCFG_DL_GPIO_init(void)
 
     DL_GPIO_initDigitalOutput(LED_Led2_IOMUX);
 
-    DL_GPIO_initDigitalOutput(LED_Led3_IOMUX);
+    DL_GPIO_initDigitalOutput(LED_Buzzer_IOMUX);
+
+    DL_GPIO_initDigitalInputFeatures(Encoder_LeftA_IOMUX,
+		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_UP,
+		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
+
+    DL_GPIO_initDigitalInputFeatures(Encoder_LeftB_IOMUX,
+		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_UP,
+		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
+
+    DL_GPIO_initDigitalInputFeatures(Encoder_RightA_IOMUX,
+		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_UP,
+		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
+
+    DL_GPIO_initDigitalInputFeatures(Encoder_RightB_IOMUX,
+		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_UP,
+		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
 
     DL_GPIO_initDigitalInputFeatures(Key_Key1_IOMUX,
-		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_NONE,
+		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_DOWN,
 		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
 
     DL_GPIO_initDigitalInputFeatures(Key_Key2_IOMUX,
-		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_NONE,
+		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_DOWN,
 		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
 
     DL_GPIO_initDigitalInputFeatures(Key_Key3_IOMUX,
-		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_NONE,
+		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_DOWN,
 		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
 
     DL_GPIO_initDigitalInputFeatures(Key_Key4_IOMUX,
-		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_NONE,
+		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_DOWN,
 		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
 
     DL_GPIO_initDigitalOutput(MotorDirection_AIN1_IOMUX);
@@ -242,84 +233,73 @@ SYSCONFIG_WEAK void SYSCFG_DL_GPIO_init(void)
     DL_GPIO_initDigitalOutput(MotorDirection_BIN2_IOMUX);
 
     DL_GPIO_initDigitalInputFeatures(Tracker_Track1_IOMUX,
-		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_UP,
+		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_DOWN,
 		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
 
     DL_GPIO_initDigitalInputFeatures(Tracker_Track2_IOMUX,
-		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_UP,
+		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_DOWN,
 		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
 
     DL_GPIO_initDigitalInputFeatures(Tracker_Track3_IOMUX,
-		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_UP,
+		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_DOWN,
 		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
 
     DL_GPIO_initDigitalInputFeatures(Tracker_Track4_IOMUX,
-		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_UP,
+		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_DOWN,
 		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
 
     DL_GPIO_initDigitalInputFeatures(Tracker_Track5_IOMUX,
-		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_UP,
+		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_DOWN,
 		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
 
     DL_GPIO_initDigitalInputFeatures(Tracker_Track6_IOMUX,
-		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_UP,
+		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_DOWN,
 		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
 
     DL_GPIO_initDigitalInputFeatures(Tracker_Track7_IOMUX,
-		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_UP,
+		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_DOWN,
+		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
+
+    DL_GPIO_initDigitalInputFeatures(Tracker_Track8_IOMUX,
+		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_DOWN,
 		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
 
     DL_GPIO_clearPins(GPIOA, Lights_Light_PIN |
 		MotorDirection_AIN1_PIN |
-		MotorDirection_AIN2_PIN |
-		MotorDirection_BIN1_PIN |
-		MotorDirection_BIN2_PIN);
+		MotorDirection_AIN2_PIN);
     DL_GPIO_enableOutput(GPIOA, Lights_Light_PIN |
 		MotorDirection_AIN1_PIN |
-		MotorDirection_AIN2_PIN |
+		MotorDirection_AIN2_PIN);
+    DL_GPIO_setLowerPinsPolarity(GPIOA, DL_GPIO_PIN_15_EDGE_RISE);
+    DL_GPIO_setUpperPinsPolarity(GPIOA, DL_GPIO_PIN_17_EDGE_RISE |
+		DL_GPIO_PIN_25_EDGE_RISE |
+		DL_GPIO_PIN_26_EDGE_RISE |
+		DL_GPIO_PIN_29_EDGE_RISE);
+    DL_GPIO_clearInterruptStatus(GPIOA, Encoder_LeftA_PIN |
+		Encoder_RightA_PIN |
+		Key_Key1_PIN |
+		Key_Key2_PIN |
+		Key_Key4_PIN);
+    DL_GPIO_enableInterrupt(GPIOA, Encoder_LeftA_PIN |
+		Encoder_RightA_PIN |
+		Key_Key1_PIN |
+		Key_Key2_PIN |
+		Key_Key4_PIN);
+    DL_GPIO_clearPins(GPIOB, LED_Board_PIN |
+		LED_Buzzer_PIN |
 		MotorDirection_BIN1_PIN |
 		MotorDirection_BIN2_PIN);
-    DL_GPIO_setLowerPinsPolarity(GPIOA, DL_GPIO_PIN_7_EDGE_RISE);
-    DL_GPIO_clearInterruptStatus(GPIOA, Key_Key1_PIN);
-    DL_GPIO_enableInterrupt(GPIOA, Key_Key1_PIN);
-    DL_GPIO_clearPins(GPIOB, LED_Board_PIN |
-		LED_Led1_PIN |
-		LED_Led2_PIN |
-		LED_Led3_PIN);
+    DL_GPIO_setPins(GPIOB, LED_Led1_PIN |
+		LED_Led2_PIN);
     DL_GPIO_enableOutput(GPIOB, LED_Board_PIN |
 		LED_Led1_PIN |
 		LED_Led2_PIN |
-		LED_Led3_PIN);
-    DL_GPIO_setLowerPinsPolarity(GPIOB, DL_GPIO_PIN_10_EDGE_RISE |
-		DL_GPIO_PIN_11_EDGE_RISE |
-		DL_GPIO_PIN_14_EDGE_RISE |
-		DL_GPIO_PIN_0_EDGE_FALL |
-		DL_GPIO_PIN_1_EDGE_FALL);
-    DL_GPIO_setUpperPinsPolarity(GPIOB, DL_GPIO_PIN_21_EDGE_FALL |
-		DL_GPIO_PIN_24_EDGE_FALL |
-		DL_GPIO_PIN_17_EDGE_FALL |
-		DL_GPIO_PIN_18_EDGE_FALL |
-		DL_GPIO_PIN_19_EDGE_FALL);
-    DL_GPIO_clearInterruptStatus(GPIOB, Key_Key2_PIN |
-		Key_Key3_PIN |
-		Key_Key4_PIN |
-		Tracker_Track1_PIN |
-		Tracker_Track2_PIN |
-		Tracker_Track3_PIN |
-		Tracker_Track4_PIN |
-		Tracker_Track5_PIN |
-		Tracker_Track6_PIN |
-		Tracker_Track7_PIN);
-    DL_GPIO_enableInterrupt(GPIOB, Key_Key2_PIN |
-		Key_Key3_PIN |
-		Key_Key4_PIN |
-		Tracker_Track1_PIN |
-		Tracker_Track2_PIN |
-		Tracker_Track3_PIN |
-		Tracker_Track4_PIN |
-		Tracker_Track5_PIN |
-		Tracker_Track6_PIN |
-		Tracker_Track7_PIN);
+		LED_Buzzer_PIN |
+		MotorDirection_BIN1_PIN |
+		MotorDirection_BIN2_PIN);
+    DL_GPIO_setUpperPinsPolarity(GPIOB, DL_GPIO_PIN_23_EDGE_RISE);
+    DL_GPIO_clearInterruptStatus(GPIOB, Key_Key3_PIN);
+    DL_GPIO_enableInterrupt(GPIOB, Key_Key3_PIN);
 
 }
 
@@ -337,6 +317,66 @@ static const DL_SYSCTL_SYSPLLConfig gSYSPLLConfig = {
 	.qDiv                   = 9,
 	.pDiv                   = DL_SYSCTL_SYSPLL_PDIV_2
 };
+
+SYSCONFIG_WEAK bool SYSCFG_DL_SYSCTL_SYSPLL_init(void)
+{
+    bool fFCCRatioStatus = false;
+    uint32_t fFCCSysoscCount;
+    uint32_t fFCCPllCount;
+    uint32_t fFCCRatio;
+    uint32_t fccTimeOutCounter;
+
+    DL_SYSCTL_setFCCPeriods( DL_SYSCTL_FCC_TRIG_CNT_01 );
+
+    /* Measuring PLL. */
+    DL_SYSCTL_configFCC(DL_SYSCTL_FCC_TRIG_TYPE_RISE_RISE,
+                        DL_SYSCTL_FCC_TRIG_SOURCE_LFCLK,
+                        DL_SYSCTL_FCC_CLOCK_SOURCE_SYSPLLCLK2X);
+    /* Get SYSPLL frequency using FCC */
+    fccTimeOutCounter = 0;
+    DL_SYSCTL_startFCC();
+    while (DL_SYSCTL_isFCCDone() == 0) {
+        delay_cycles(977);  /* 1x LFCLK cycle = 32MHz/32.768kHz = 977, 30.5us */
+        fccTimeOutCounter++;
+        if(fccTimeOutCounter > 65){
+            /* Timeout set to approximately 2ms (user-customizable) */
+            break;
+        }
+    }
+
+    /* get measA= SYSPLLCLK2X freq wrt LFOSC*/
+    fFCCPllCount = DL_SYSCTL_readFCC();
+
+    /* Measuring SYSPLL Source */
+    DL_SYSCTL_configFCC(DL_SYSCTL_FCC_TRIG_TYPE_RISE_RISE,
+                        DL_SYSCTL_FCC_TRIG_SOURCE_LFCLK,
+                        DL_SYSCTL_FCC_CLOCK_SOURCE_SYSOSC);
+    /* Get SYSPLL frequency using FCC */
+    fccTimeOutCounter = 0;
+    DL_SYSCTL_startFCC();
+    while (DL_SYSCTL_isFCCDone() == 0) {
+        delay_cycles(977);  /* 1x LFCLK cycle = 32MHz/32.768kHz = 977, 30.5us */
+        fccTimeOutCounter++;
+        if(fccTimeOutCounter > 65){
+            /* Timeout set to approximately 2ms (user-customizable) */
+            break;
+        }
+    }
+
+    /* get measB= SYSOSC freq wrt LFOSC*/
+    fFCCSysoscCount = DL_SYSCTL_readFCC();
+
+    /* Get ratio of both measurements*/
+    fFCCRatio = (fFCCPllCount * FLOAT_TO_INT_SCALE) / fFCCSysoscCount;
+    /* Check ratio is within bounds*/
+    if ((FCC_LOWER_BOUND <  fFCCRatio) && (fFCCRatio < FCC_UPPER_BOUND))
+    {
+        /* ratio is good for proceeding into application code. */
+        fFCCRatioStatus = true;
+    }
+
+    return fFCCRatioStatus;
+}
 SYSCONFIG_WEAK void SYSCFG_DL_SYSCTL_init(void)
 {
 
@@ -350,6 +390,24 @@ SYSCONFIG_WEAK void SYSCFG_DL_SYSCTL_init(void)
 	DL_SYSCTL_disableHFXT();
 	DL_SYSCTL_disableSYSPLL();
     DL_SYSCTL_configSYSPLL((DL_SYSCTL_SYSPLLConfig *) &gSYSPLLConfig);
+
+    /*
+     * [SYSPLL_ERR_01]
+     * PLL Incorrect locking WA start.
+     * Insert after every PLL enable.
+     * This can lead an infinite loop if the condition persists
+     * and can block entry to the application code.
+     */
+
+    while (SYSCFG_DL_SYSCTL_SYSPLL_init() == false)
+    {
+        /* Toggle SYSPLL enable to re-enable SYSPLL and re-check incorrect locking */
+        DL_SYSCTL_disableSYSPLL();
+        DL_SYSCTL_enableSYSPLL();
+
+        /* Wait until SYSPLL startup is stabilized*/
+        while ((DL_SYSCTL_getClockStatus() & SYSCTL_CLKSTATUS_SYSPLLGOOD_MASK) != DL_SYSCTL_CLK_STATUS_SYSPLL_GOOD){}
+    }
     DL_SYSCTL_setULPCLKDivider(DL_SYSCTL_ULPCLK_DIV_2);
     DL_SYSCTL_enableMFCLK();
     DL_SYSCTL_setMCLKSource(SYSOSC, HSCLK, DL_SYSCTL_HSCLK_SOURCE_SYSPLL);
@@ -382,6 +440,9 @@ SYSCONFIG_WEAK void SYSCFG_DL_Motor_init(void) {
 
     DL_TimerA_initPWMMode(
         Motor_INST, (DL_TimerA_PWMConfig *) &gMotorConfig);
+
+    // Set Counter control to the smallest CC index being used
+    DL_TimerA_setCounterControl(Motor_INST,DL_TIMER_CZC_CCCTL0_ZCOND,DL_TIMER_CAC_CCCTL0_ACOND,DL_TIMER_CLC_CCCTL0_LCOND);
 
     DL_TimerA_setCaptureCompareOutCtl(Motor_INST, DL_TIMER_CC_OCTL_INIT_VAL_LOW,
 		DL_TIMER_CC_OCTL_INV_OUT_ENABLED, DL_TIMER_CC_OCTL_SRC_FUNCVAL,
@@ -431,6 +492,9 @@ SYSCONFIG_WEAK void SYSCFG_DL_Beep_init(void) {
     DL_TimerG_initPWMMode(
         Beep_INST, (DL_TimerG_PWMConfig *) &gBeepConfig);
 
+    // Set Counter control to the smallest CC index being used
+    DL_TimerG_setCounterControl(Beep_INST,DL_TIMER_CZC_CCCTL1_ZCOND,DL_TIMER_CAC_CCCTL1_ACOND,DL_TIMER_CLC_CCCTL1_LCOND);
+
     DL_TimerG_setCaptureCompareOutCtl(Beep_INST, DL_TIMER_CC_OCTL_INIT_VAL_LOW,
 		DL_TIMER_CC_OCTL_INV_OUT_DISABLED, DL_TIMER_CC_OCTL_SRC_FUNCVAL,
 		DL_TIMERG_CAPTURE_COMPARE_1_INDEX);
@@ -472,6 +536,9 @@ SYSCONFIG_WEAK void SYSCFG_DL_Servo_init(void) {
     DL_TimerG_initPWMMode(
         Servo_INST, (DL_TimerG_PWMConfig *) &gServoConfig);
 
+    // Set Counter control to the smallest CC index being used
+    DL_TimerG_setCounterControl(Servo_INST,DL_TIMER_CZC_CCCTL0_ZCOND,DL_TIMER_CAC_CCCTL0_ACOND,DL_TIMER_CLC_CCCTL0_LCOND);
+
     DL_TimerG_setCaptureCompareOutCtl(Servo_INST, DL_TIMER_CC_OCTL_INIT_VAL_LOW,
 		DL_TIMER_CC_OCTL_INV_OUT_ENABLED, DL_TIMER_CC_OCTL_SRC_FUNCVAL,
 		DL_TIMERG_CAPTURE_COMPARE_0_INDEX);
@@ -491,92 +558,6 @@ SYSCONFIG_WEAK void SYSCFG_DL_Servo_init(void) {
 
     
     DL_TimerG_setCCPDirection(Servo_INST , DL_TIMER_CC0_OUTPUT | DL_TIMER_CC1_OUTPUT );
-
-
-}
-
-
-
-/*
- * Timer clock configuration to be sourced by BUSCLK /  (80000000 Hz)
- * timerClkFreq = (timerClkSrc / (timerClkDivRatio * (timerClkPrescale + 1)))
- *   80000000 Hz = 80000000 Hz / (1 * (0 + 1))
- */
-static const DL_TimerG_ClockConfig gEncoder1_TIMClockConfig = {
-    .clockSel    = DL_TIMER_CLOCK_BUSCLK,
-    .divideRatio = DL_TIMER_CLOCK_DIVIDE_1,
-    .prescale = 0U
-};
-
-static const DL_TimerG_CompareConfig gEncoder1_TIMCompareConfig = {
-    .compareMode    = DL_TIMER_COMPARE_MODE_EDGE_COUNT_UP,
-    .count          = 0,
-    .startTimer     = DL_TIMER_STOP,
-    .edgeDetectMode = DL_TIMER_COMPARE_EDGE_DETECTION_MODE_RISING,
-    .inputChan      = DL_TIMER_INPUT_CHAN_0,
-    .inputInvMode   = DL_TIMER_CC_INPUT_INV_NOINVERT,
-};
-
-SYSCONFIG_WEAK void SYSCFG_DL_Encoder1_TIM_init(void) {
-
-    DL_TimerG_setClockConfig(Encoder1_TIM_INST,
-        (DL_TimerG_ClockConfig *) &gEncoder1_TIMClockConfig);
-    DL_TimerG_initCompareMode(Encoder1_TIM_INST,
-        (DL_TimerG_CompareConfig *) &gEncoder1_TIMCompareConfig);
-    DL_TimerG_setCaptureCompareInputFilter(Encoder1_TIM_INST,
-        DL_TIMER_CC_INPUT_FILT_CPV_VOTING, DL_TIMER_CC_INPUT_FILT_FP_PER_3,
-        DL_TIMER_CC_0_INDEX);
-    DL_TimerG_enableCaptureCompareInputFilter(Encoder1_TIM_INST,
-        DL_TIMER_CC_0_INDEX);
-    DL_TimerG_enableInterrupt(Encoder1_TIM_INST , DL_TIMERG_INTERRUPT_LOAD_EVENT);
-
-
-
-    DL_TimerG_enableClock(Encoder1_TIM_INST);
-
-
-
-
-}
-
-/*
- * Timer clock configuration to be sourced by BUSCLK /  (80000000 Hz)
- * timerClkFreq = (timerClkSrc / (timerClkDivRatio * (timerClkPrescale + 1)))
- *   80000000 Hz = 80000000 Hz / (1 * (0 + 1))
- */
-static const DL_TimerA_ClockConfig gEncoder2_TIMClockConfig = {
-    .clockSel    = DL_TIMER_CLOCK_BUSCLK,
-    .divideRatio = DL_TIMER_CLOCK_DIVIDE_1,
-    .prescale = 0U
-};
-
-static const DL_TimerA_CompareConfig gEncoder2_TIMCompareConfig = {
-    .compareMode    = DL_TIMER_COMPARE_MODE_EDGE_COUNT_UP,
-    .count          = 0,
-    .startTimer     = DL_TIMER_STOP,
-    .edgeDetectMode = DL_TIMER_COMPARE_EDGE_DETECTION_MODE_RISING,
-    .inputChan      = DL_TIMER_INPUT_CHAN_0,
-    .inputInvMode   = DL_TIMER_CC_INPUT_INV_NOINVERT,
-};
-
-SYSCONFIG_WEAK void SYSCFG_DL_Encoder2_TIM_init(void) {
-
-    DL_TimerA_setClockConfig(Encoder2_TIM_INST,
-        (DL_TimerA_ClockConfig *) &gEncoder2_TIMClockConfig);
-    DL_TimerA_initCompareMode(Encoder2_TIM_INST,
-        (DL_TimerA_CompareConfig *) &gEncoder2_TIMCompareConfig);
-    DL_TimerA_setCaptureCompareInputFilter(Encoder2_TIM_INST,
-        DL_TIMER_CC_INPUT_FILT_CPV_VOTING, DL_TIMER_CC_INPUT_FILT_FP_PER_3,
-        DL_TIMER_CC_0_INDEX);
-    DL_TimerA_enableCaptureCompareInputFilter(Encoder2_TIM_INST,
-        DL_TIMER_CC_0_INDEX);
-    DL_TimerA_enableInterrupt(Encoder2_TIM_INST , DL_TIMERA_INTERRUPT_LOAD_EVENT);
-
-
-
-    DL_TimerA_enableClock(Encoder2_TIM_INST);
-
-
 
 
 }
@@ -676,7 +657,6 @@ SYSCONFIG_WEAK void SYSCFG_DL_I2C_1_init(void) {
 
 }
 
-
 static const DL_UART_Main_ClockConfig gPRINTFClockConfig = {
     .clockSel    = DL_UART_MAIN_CLOCK_MFCLK,
     .divideRatio = DL_UART_MAIN_CLOCK_DIVIDE_RATIO_1
@@ -712,7 +692,6 @@ SYSCONFIG_WEAK void SYSCFG_DL_PRINTF_init(void)
 
     DL_UART_Main_enable(PRINTF_INST);
 }
-
 static const DL_UART_Main_ClockConfig gIMUClockConfig = {
     .clockSel    = DL_UART_MAIN_CLOCK_MFCLK,
     .divideRatio = DL_UART_MAIN_CLOCK_DIVIDE_RATIO_1
@@ -748,7 +727,6 @@ SYSCONFIG_WEAK void SYSCFG_DL_IMU_init(void)
 
     DL_UART_Main_enable(IMU_INST);
 }
-
 static const DL_UART_Main_ClockConfig gHOSTClockConfig = {
     .clockSel    = DL_UART_MAIN_CLOCK_MFCLK,
     .divideRatio = DL_UART_MAIN_CLOCK_DIVIDE_RATIO_1
@@ -784,13 +762,12 @@ SYSCONFIG_WEAK void SYSCFG_DL_HOST_init(void)
 
     DL_UART_Main_enable(HOST_INST);
 }
-
-static const DL_UART_Main_ClockConfig gStepmotorClockConfig = {
+static const DL_UART_Main_ClockConfig gBluetoothClockConfig = {
     .clockSel    = DL_UART_MAIN_CLOCK_MFCLK,
     .divideRatio = DL_UART_MAIN_CLOCK_DIVIDE_RATIO_1
 };
 
-static const DL_UART_Main_Config gStepmotorConfig = {
+static const DL_UART_Main_Config gBluetoothConfig = {
     .mode        = DL_UART_MAIN_MODE_NORMAL,
     .direction   = DL_UART_MAIN_DIRECTION_TX_RX,
     .flowControl = DL_UART_MAIN_FLOW_CONTROL_NONE,
@@ -799,25 +776,21 @@ static const DL_UART_Main_Config gStepmotorConfig = {
     .stopBits    = DL_UART_MAIN_STOP_BITS_ONE
 };
 
-SYSCONFIG_WEAK void SYSCFG_DL_Stepmotor_init(void)
+SYSCONFIG_WEAK void SYSCFG_DL_Bluetooth_init(void)
 {
-    DL_UART_Main_setClockConfig(Stepmotor_INST, (DL_UART_Main_ClockConfig *) &gStepmotorClockConfig);
+    DL_UART_Main_setClockConfig(Bluetooth_INST, (DL_UART_Main_ClockConfig *) &gBluetoothClockConfig);
 
-    DL_UART_Main_init(Stepmotor_INST, (DL_UART_Main_Config *) &gStepmotorConfig);
+    DL_UART_Main_init(Bluetooth_INST, (DL_UART_Main_Config *) &gBluetoothConfig);
     /*
      * Configure baud rate by setting oversampling and baud rate divisors.
-     *  Target baud rate: 115200
-     *  Actual baud rate: 115107.91
+     *  Target baud rate: 9600
+     *  Actual baud rate: 9598.08
      */
-    DL_UART_Main_setOversampling(Stepmotor_INST, DL_UART_OVERSAMPLING_RATE_16X);
-    DL_UART_Main_setBaudRateDivisor(Stepmotor_INST, Stepmotor_IBRD_4_MHZ_115200_BAUD, Stepmotor_FBRD_4_MHZ_115200_BAUD);
+    DL_UART_Main_setOversampling(Bluetooth_INST, DL_UART_OVERSAMPLING_RATE_16X);
+    DL_UART_Main_setBaudRateDivisor(Bluetooth_INST, Bluetooth_IBRD_4_MHZ_9600_BAUD, Bluetooth_FBRD_4_MHZ_9600_BAUD);
 
 
-    /* Configure Interrupts */
-    DL_UART_Main_enableInterrupt(Stepmotor_INST,
-                                 DL_UART_MAIN_INTERRUPT_RX);
 
-
-    DL_UART_Main_enable(Stepmotor_INST);
+    DL_UART_Main_enable(Bluetooth_INST);
 }
 

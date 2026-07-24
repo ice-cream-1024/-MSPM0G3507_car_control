@@ -6,7 +6,7 @@
 #define LED0 0
 #define LED1 1
 #define LED2 2
-#define LED3 3
+#define BUZZER 3
 
 
 class Led : public Base {
@@ -16,6 +16,8 @@ public:
 
     static void on(uint8_t id);
     static void off(uint8_t id);
+    static void buzzerOn();
+    static void buzzerOff();
 };
 
 #endif //LED_H
