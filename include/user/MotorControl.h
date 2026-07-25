@@ -3,28 +3,40 @@
 
 #include "Base.h"
 
+/*
+ * 小车运动控制模块。
+ * 这一层把 Encoder、Tracker、Imu、PID 和 Motor 组合起来，提供更接近“动作”的接口。
+ */
 class MotorControl : public Base {
 public:
+    // 初始化运动控制相关模块：PID、电机、编码器、循迹。
     static void init();
+
+    // 预留扩展入口，当前为空。
     static void inject();
 
-    // Drive straight using only left/right encoder speed closed-loop control.
+    // 仅依靠左右编码器速度 PID 直线行驶。
+    // speed 是左右轮共同目标速度，单位是“一个控制周期内的目标编码器脉冲数”。
     static void straightByEncoder(float speed);
 
-    // Line tracking: Tracker calculates diff, then left/right encoder PID controls speed.
+    // 循迹行驶。Tracker 先算出 diff，再形成左右轮目标速度：left=baseSpeed+diff，right=baseSpeed-diff。
     static void lineTrack(float baseSpeed);
 
-    // Turn in place until current yaw reaches targetAngle. Returns true when finished.
+    // 原地转到指定 yaw 角。targetAngle 单位：度。到达角度误差阈值后停车并返回 true。
     static bool turnToAngle(float targetAngle);
 
-    // Drive forward/backward while holding targetAngle with the IMU yaw loop.
+    // 指定角度直线行驶。speed 是基础目标速度，targetAngle 是希望保持的 yaw 角，单位：度。
     static void straightWithAngle(float speed, float targetAngle);
 
+    // 停车并复位速度 PID、角度 PID、循迹 PID 和本周期编码器脉冲。
     static void stop();
 
 private:
+    // 角度 PID 内部函数：输入已经处理过跨 180/-180 的 yaw 误差，输出左右轮速度差。
     static float anglePidByError(float error);
+
+    // 底层速度闭环入口：给左右轮目标速度，内部读取编码器并计算 PWM。
     static void moveByTargetSpeed(float leftTargetSpeed, float rightTargetSpeed);
 };
 
-#endif //MOTOR_CONTROL_H
+#endif // MOTOR_CONTROL_H

@@ -1,0 +1,6 @@
+r
+halt
+loadfile E:/TI/TiSmartCar/cmake-build-debug/TiSmartCar.elf
+r
+go
+exit

@@ -21,6 +21,7 @@ const GPIO4         = GPIO.addInstance();
 const GPIO5         = GPIO.addInstance();
 const GPIO6         = GPIO.addInstance();
 const GPIO7         = GPIO.addInstance();
+const GPIO8         = GPIO.addInstance();
 const I2C           = scripting.addModule("/ti/driverlib/I2C", {}, false);
 const I2C1          = I2C.addInstance();
 const I2C2          = I2C.addInstance();
@@ -221,6 +222,20 @@ GPIO7.associatedPins[0].internalResistor = "PULL_DOWN";
 GPIO7.associatedPins[0].assignedPin      = "18";
 GPIO7.associatedPins[0].pin.$assign      = "PA18";
 
+GPIO8.$name                              = "Ultrasonic";
+GPIO8.associatedPins.create(2);
+GPIO8.associatedPins[0].$name            = "Trig";
+GPIO8.associatedPins[0].assignedPort     = "PORTB";
+GPIO8.associatedPins[0].assignedPin      = "10";
+GPIO8.associatedPins[0].initialValue     = "CLEARED";
+GPIO8.associatedPins[0].pin.$assign      = "PB10";
+GPIO8.associatedPins[1].$name            = "Echo";
+GPIO8.associatedPins[1].direction        = "INPUT";
+GPIO8.associatedPins[1].internalResistor = "PULL_DOWN";
+GPIO8.associatedPins[1].assignedPort     = "PORTB";
+GPIO8.associatedPins[1].assignedPin      = "14";
+GPIO8.associatedPins[1].pin.$assign      = "PB14";
+
 I2C1.$name                     = "I2C_0";
 I2C1.basicEnableController     = true;
 I2C1.peripheral.$assign        = "I2C0";
@@ -395,3 +410,4 @@ Board.peripheral.$suggestSolution            = "DEBUGSS";
 Board.peripheral.swclkPin.$suggestSolution   = "PA20";
 Board.peripheral.swdioPin.$suggestSolution   = "PA19";
 GPIO1.associatedPins[2].pin.$suggestSolution = "PB23";
+

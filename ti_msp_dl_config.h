@@ -356,6 +356,15 @@ bool SYSCFG_DL_SYSCTL_SYSPLL_init(void);
 #define Tracker_Track8_PORT                                              (GPIOA)
 #define Tracker_Track8_PIN                                      (DL_GPIO_PIN_30)
 #define Tracker_Track8_IOMUX                                      (IOMUX_PINCM5)
+/* Port definition for Pin Group Ultrasonic */
+#define Ultrasonic_PORT                                                  (GPIOB)
+
+/* Defines for Trig: GPIOB.10 with pinCMx 27 on package pin 62 */
+#define Ultrasonic_Trig_PIN                                     (DL_GPIO_PIN_10)
+#define Ultrasonic_Trig_IOMUX                                    (IOMUX_PINCM27)
+/* Defines for Echo: GPIOB.14 with pinCMx 31 on package pin 2 */
+#define Ultrasonic_Echo_PIN                                     (DL_GPIO_PIN_14)
+#define Ultrasonic_Echo_IOMUX                                    (IOMUX_PINCM31)
 
 
 /* clang-format on */

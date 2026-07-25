@@ -1,27 +1,14 @@
 #include "../../include/user/Tracker.h"
 #include "../../include/user/Pid.h"
+#include "../../include/user/TuningConfig.h"
 
 namespace {
 constexpr float TRACKER_WEIGHTS[TRACKER_SENSOR_COUNT] = {
-    7.0f, 5.0f, 3.0f, 1.0f, -1.0f, -3.0f, -5.0f, -7.0f
+    TRACKER_WEIGHT_1, TRACKER_WEIGHT_2, TRACKER_WEIGHT_3, TRACKER_WEIGHT_4,
+    TRACKER_WEIGHT_5, TRACKER_WEIGHT_6, TRACKER_WEIGHT_7, TRACKER_WEIGHT_8
 };
 
 float lastValidError = 0.0f;
-float diffLimit = 30.0f;
-
-float absFloat(const float value) {
-    return value >= 0.0f ? value : -value;
-}
-
-float clampFloat(const float value, const float low, const float high) {
-    if (value < low) {
-        return low;
-    }
-    if (value > high) {
-        return high;
-    }
-    return value;
-}
 
 #if defined(Tracker_Track1_PIN) && (defined(Tracker_Track1_PORT) || defined(Tracker_PORT))
 bool readTrack1() {
@@ -152,7 +139,6 @@ uint8_t Tracker::readRaw() {
     return raw;
 }
 
-
 void Tracker::getRawString(char out[9]) {
     const uint8_t raw = readRaw();
 
@@ -161,6 +147,7 @@ void Tracker::getRawString(char out[9]) {
     }
     out[TRACKER_SENSOR_COUNT] = '\0';
 }
+
 uint8_t Tracker::isBlack(const uint8_t index) {
     if (index >= TRACKER_SENSOR_COUNT) {
         return 0;
@@ -191,11 +178,7 @@ float Tracker::getError() {
 float Tracker::getDiff() {
     const float error = getError();
     PID_caculate(&TurnErrorPid, error, 0.0);
-    return clampFloat(static_cast<float>(TurnErrorPid.output), -diffLimit, diffLimit);
-}
-
-void Tracker::setDiffLimit(const float limit) {
-    diffLimit = absFloat(limit);
+    return static_cast<float>(TurnErrorPid.output);
 }
 
 void Tracker::reset() {

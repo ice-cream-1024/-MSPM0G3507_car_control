@@ -1,0 +1,99 @@
+#ifndef TISMARTCAR_TUNING_CONFIG_H
+#define TISMARTCAR_TUNING_CONFIG_H
+
+/*
+ * 调车参数集中放在这里。
+ * 只改这些宏，不要到 Pid.c / Tracker.cpp / MotorControl.cpp 里到处找数字。
+ */
+
+/* 基础速度：主循环调用 MotorControl::straightByEncoder / lineTrack 时可直接用。 */
+#define CAR_BASE_SPEED                         30.0f
+
+/* 左右轮编码器速度 PID：目标速度 -> PWM。 */
+#define ENCODER_LEFT_PID_KP                    40.455
+#define ENCODER_LEFT_PID_KI                    0.0
+#define ENCODER_LEFT_PID_KD                    0.0
+
+#define ENCODER_RIGHT_PID_KP                   40.455
+#define ENCODER_RIGHT_PID_KI                   0.0
+#define ENCODER_RIGHT_PID_KD                   0.0
+
+/* 八路循迹 PID：循迹误差 -> 左右目标速度差 diff。 */
+#define TRACKER_PID_KP                         5.2
+#define TRACKER_PID_KI                         0.0
+#define TRACKER_PID_KD                         10.0
+
+/* 八路循迹从左到右的权重。当前硬件高电平表示黑线。 */
+#define TRACKER_WEIGHT_1                       7.0f
+#define TRACKER_WEIGHT_2                       5.0f
+#define TRACKER_WEIGHT_3                       3.0f
+#define TRACKER_WEIGHT_4                       1.0f
+#define TRACKER_WEIGHT_5                      -1.0f
+#define TRACKER_WEIGHT_6                      -3.0f
+#define TRACKER_WEIGHT_7                      -5.0f
+#define TRACKER_WEIGHT_8                      -7.0f
+
+/* 指定角度转向 / 指定角度直行的 yaw 角度 PID。 */
+#define ANGLE_PID_KP                           1.0
+#define ANGLE_PID_KI                           0.0
+#define ANGLE_PID_KD                           0.15
+
+/* 角度控制方向。实车如果角度修正方向反了，把 ANGLE_CONTROL_SIGN 改成 -1.0f。 */
+#define ANGLE_TURN_FINISH_ERROR_DEG            1.0f
+#define ANGLE_CONTROL_SIGN                     1.0f
+
+/* 预留：以后做角速度内环时再调。 */
+#define GYRO_RATE_PID_KP                       0.0
+#define GYRO_RATE_PID_KI                       0.0
+#define GYRO_RATE_PID_KD                       0.0
+
+/* 超声波避障阈值，单位 cm。当前 Ultrasonic 只负责测距，控制逻辑后面再接。 */
+#define ULTRASONIC_STOP_DISTANCE_CM            15.0f
+
+#ifdef __cplusplus
+namespace Tuning {
+
+/* 来自蓝牙包 [slider,1,数值]：只保存数值本身。 */
+inline float bluetoothSlider1 = 0.0f;
+
+/* 来自蓝牙包 [slider,2,数值]：只保存数值本身。 */
+inline float bluetoothSlider2 = 0.0f;
+
+/* 来自蓝牙包 [slider,3,数值]：只保存数值本身。 */
+inline float bluetoothSlider3 = 0.0f;
+
+/* 来自蓝牙包 [slider,4,数值]：只保存数值本身。 */
+inline float bluetoothSlider4 = 0.0f;
+
+/* 来自蓝牙包 [slider,5,数值]：只保存数值本身。 */
+inline float bluetoothSlider5 = 0.0f;
+
+/* 来自蓝牙包 [slider,6,数值]：只保存数值本身。 */
+inline float bluetoothSlider6 = 0.0f;
+
+/* 来自蓝牙包 [slider,7,数值]：只保存数值本身。 */
+inline float bluetoothSlider7 = 0.0f;
+
+/* 来自蓝牙包 [slider,8,数值]：只保存数值本身。 */
+inline float bluetoothSlider8 = 0.0f;
+
+/* 来自蓝牙包 [slider,9,数值]：只保存数值本身。 */
+inline float bluetoothSlider9 = 0.0f;
+
+/* 来自蓝牙包 [joystick,lh,lv,rh,rv] 的 lh：你的约定里 lh 是差速。 */
+inline float bluetoothJoystickDiff = 0.0f;
+
+/* 来自蓝牙包 [joystick,lh,lv,rh,rv] 的 lv：你的约定里 lv 是速度。 */
+inline float bluetoothJoystickSpeed = 0.0f;
+
+/* 来自蓝牙包 [joystick,lh,lv,rh,rv] 的 rh：当前只保存，不参与控制。 */
+inline float bluetoothJoystickRh = 0.0f;
+
+/* 来自蓝牙包 [joystick,lh,lv,rh,rv] 的 rv：当前只保存，不参与控制。 */
+inline float bluetoothJoystickRv = 0.0f;
+
+} // namespace Tuning
+#endif
+
+#endif /* TISMARTCAR_TUNING_CONFIG_H */
+

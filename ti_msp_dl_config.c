@@ -264,6 +264,12 @@ SYSCONFIG_WEAK void SYSCFG_DL_GPIO_init(void)
 		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_DOWN,
 		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
 
+    DL_GPIO_initDigitalOutput(Ultrasonic_Trig_IOMUX);
+
+    DL_GPIO_initDigitalInputFeatures(Ultrasonic_Echo_IOMUX,
+		 DL_GPIO_INVERSION_DISABLE, DL_GPIO_RESISTOR_PULL_DOWN,
+		 DL_GPIO_HYSTERESIS_DISABLE, DL_GPIO_WAKEUP_DISABLE);
+
     DL_GPIO_clearPins(GPIOA, Lights_Light_PIN |
 		MotorDirection_AIN1_PIN |
 		MotorDirection_AIN2_PIN);
@@ -288,7 +294,8 @@ SYSCONFIG_WEAK void SYSCFG_DL_GPIO_init(void)
     DL_GPIO_clearPins(GPIOB, LED_Board_PIN |
 		LED_Buzzer_PIN |
 		MotorDirection_BIN1_PIN |
-		MotorDirection_BIN2_PIN);
+		MotorDirection_BIN2_PIN |
+		Ultrasonic_Trig_PIN);
     DL_GPIO_setPins(GPIOB, LED_Led1_PIN |
 		LED_Led2_PIN);
     DL_GPIO_enableOutput(GPIOB, LED_Board_PIN |
@@ -296,7 +303,8 @@ SYSCONFIG_WEAK void SYSCFG_DL_GPIO_init(void)
 		LED_Led2_PIN |
 		LED_Buzzer_PIN |
 		MotorDirection_BIN1_PIN |
-		MotorDirection_BIN2_PIN);
+		MotorDirection_BIN2_PIN |
+		Ultrasonic_Trig_PIN);
     DL_GPIO_setUpperPinsPolarity(GPIOB, DL_GPIO_PIN_23_EDGE_RISE);
     DL_GPIO_clearInterruptStatus(GPIOB, Key_Key3_PIN);
     DL_GPIO_enableInterrupt(GPIOB, Key_Key3_PIN);
