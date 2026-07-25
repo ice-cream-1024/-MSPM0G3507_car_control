@@ -1,8 +1,9 @@
 #include <ti_msp_dl_config.h>
 #include <FreeRTOS.h>
 #include <task.h>
+#include <cstdio>
 
-/************* 用户模块引入部分 ************/
+/************* ???????? ************/
 
 #include <include/user/Bluetooth.h>
 #include <include/user/Encoder.h>
@@ -16,18 +17,20 @@
 #include <include/user/TypeCUart.h>
 #include <include/user/Ultrasonic.h>
 
-/**************** 测试任务开关 ***************/
+/**************** ?????? ***************/
 
 #define ENABLE_LED_TASK          1
 #define ENABLE_BLUETOOTH_TASK    1
-#define ENABLE_DEBUG_TASK        1
+#define ENABLE_DEBUG_TASK        0
 #define ENABLE_KEY_TASK          1
 #define ENABLE_OLED_TASK         1
-#define ENABLE_ULTRASONIC_TASK   1
+#define ENABLE_ULTRASONIC_TASK   0
 #define ENABLE_CONTROL_TASK      1
+#define ENABLE_ENCODER_BT_TASK   1
+#define ENABLE_ENCODER_BT_REPORT 0
 #define ENABLE_IMU_INIT          0
 
-/************ FreeRtos 任务定义区 ************/
+/************ FreeRtos ????? ************/
 
 [[noreturn]] void vInitTask(void *pvParameters);
 [[noreturn]] void vLedTask(void *pvParameters);
@@ -37,6 +40,7 @@
 [[noreturn]] void vOledTask(void *pvParameters);
 [[noreturn]] void vUltrasonicTask(void *pvParameters);
 [[noreturn]] void vControlTask(void *pvParameters);
+[[noreturn]] void vEncoderBluetoothTask(void *pvParameters);
 
 static void initUserModules() {
     Led::init();
@@ -46,11 +50,11 @@ static void initUserModules() {
     Oled::init();
     Ultrasonic::init();
 
-    // MotorControl::init() 内部统一初始化 PID、电机、编码器、循迹模块。
+    // MotorControl::init() ??????? PID?????????????
     MotorControl::init();
 
-    // IMU 没接时保持关闭，避免 I2C 超时导致上电等待很久。
-    // 插上 IMU 后，把 ENABLE_IMU_INIT 改成 1，再重新编译烧录。
+    // IMU ?????????? I2C ???????????
+    // ?? IMU ??? ENABLE_IMU_INIT ?? 1?????????
 #if ENABLE_IMU_INIT
     Imu::init();
     Imu::calibrateGyroWithLed(LED1);
@@ -86,6 +90,10 @@ static void createApplicationTasks() {
 #if ENABLE_CONTROL_TASK
     xTaskCreate(vControlTask, "ControlTask", 192, nullptr, 3, nullptr);
 #endif
+
+#if ENABLE_ENCODER_BT_TASK
+    xTaskCreate(vEncoderBluetoothTask, "EncBtTask", 192, nullptr, 3, nullptr);
+#endif
 }
 
 [[noreturn]] void vInitTask(void *pvParameters) {
@@ -117,7 +125,7 @@ static void createApplicationTasks() {
 
     while (true) {
         Bluetooth::process();
-        vTaskDelay(pdMS_TO_TICKS(5));
+        vTaskDelay(pdMS_TO_TICKS(1));
     }
 }
 
@@ -133,7 +141,7 @@ static void createApplicationTasks() {
         Bluetooth::send(trackerRaw);
         Bluetooth::send("]\r\n");
 
-        // 这里用累计脉冲，不会清零 Encoder::getLeft()/getRight() 给控制任务用的周期脉冲。
+        // ???????????? Encoder::getLeft()/getRight() ????????????
         Bluetooth::sendPlot(static_cast<float>(Encoder::getLeftTotal()),
                             static_cast<float>(Encoder::getRightTotal()));
 
@@ -165,20 +173,32 @@ static void createApplicationTasks() {
     (void) pvParameters;
 
     char trackerRaw[9];
+    char leftText[24];
+    char rightText[24];
+    char encoderLevelText[24];
 
     while (true) {
         Tracker::getRawString(trackerRaw);
 
+        std::snprintf(leftText, sizeof(leftText), "L:%lld", static_cast<long long>(Encoder::getLeftTotal()));
+        std::snprintf(rightText, sizeof(rightText), "R:%lld", static_cast<long long>(Encoder::getRightTotal()));
+        std::snprintf(encoderLevelText, sizeof(encoderLevelText), "AB:%u%u %u%u",
+                      static_cast<unsigned>(Encoder::leftALevel()),
+                      static_cast<unsigned>(Encoder::leftBLevel()),
+                      static_cast<unsigned>(Encoder::rightALevel()),
+                      static_cast<unsigned>(Encoder::rightBLevel()));
+
         Oled::clear();
-        Oled::printAscii(0, 0, "TiSmartCar", &afont8x6);
-        Oled::printAscii(0, 12, "TRACK:", &afont8x6);
-        Oled::printAscii(42, 12, trackerRaw, &afont8x6);
+        Oled::printAscii(0, 0, "TRACK:", &afont8x6);
+        Oled::printAscii(42, 0, trackerRaw, &afont8x6);
+        Oled::printAscii(0, 12, leftText, &afont8x6);
+        Oled::printAscii(0, 24, rightText, &afont8x6);
+        Oled::printAscii(0, 36, encoderLevelText, &afont8x6);
         Oled::show();
 
-        vTaskDelay(pdMS_TO_TICKS(200));
+        vTaskDelay(pdMS_TO_TICKS(100));
     }
 }
-
 [[noreturn]] void vUltrasonicTask(void *pvParameters) {
     (void) pvParameters;
 
@@ -194,88 +214,125 @@ static void createApplicationTasks() {
     Motor::stop();
 
     while (true) {
-        // 测试阶段控制任务先占位，不主动跑车。
-        // 后面确认电机、编码器、循迹正常后，再把这里换成 MotorControl::straightByEncoder() 或 lineTrack()。
+        // ??????????????????
+        // ??????????????????????? MotorControl::straightByEncoder() ? lineTrack()?
         vTaskDelay(pdMS_TO_TICKS(10));
     }
 }
 
-/***************** 主函数 ******************/
+/***************** ??? ******************/
 
+[[noreturn]] void vEncoderBluetoothTask(void *pvParameters) {
+    (void) pvParameters;
+
+    int64_t lastLeft = Encoder::getLeftTotal();
+    int64_t lastRight = Encoder::getRightTotal();
+    char text[48];
+
+    while (true) {
+        Encoder::poll();
+
+#if ENABLE_ENCODER_BT_REPORT
+        const int64_t left = Encoder::getLeftTotal();
+        const int64_t right = Encoder::getRightTotal();
+
+        if (left != lastLeft || right != lastRight) {
+            std::snprintf(text, sizeof(text), "E:L%lld,R%lld\r\n",
+                          static_cast<long long>(left),
+                          static_cast<long long>(right));
+            Bluetooth::send(text);
+            lastLeft = left;
+            lastRight = right;
+        }
+#endif
+
+        vTaskDelay(pdMS_TO_TICKS(1));
+    }
+}
 int main() {
-    /*** SysConfig 初始化 ***/
+    /*** SysConfig ??? ***/
     SYSCFG_DL_init();
 
-    /*** FreeRtos 初始化任务 ***/
+    /*** FreeRtos ????? ***/
     xTaskCreate(vInitTask, "InitTask", 512, nullptr, 3, nullptr);
 
-    /*** 启动 FreeRtos ***/
+    /*** ?? FreeRtos ***/
     vTaskStartScheduler();
 
     return 0;
 }
 
-/************ FreeRtos 错误处理部分 ************/
+/************ FreeRtos ?????? ************/
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 void vApplicationStackOverflowHook(TaskHandle_t xTask, char *pcTaskName) {
-    /* 栈溢出时的处理代码 */
-    /* 例如，打印错误信息并重置系统 */
+    /* ????????? */
+    /* ?????????????? */
 
-    /* 参数:
-     * xTask - 发生栈溢出任务的句柄
-     * pcTaskName - 发生栈溢出的任务名称
+    /* ??:
+     * xTask - ??????????
+     * pcTaskName - ??????????
      */
 
     (void) xTask;
     (void) pcTaskName;
 
     while (1) {
-        /* 可以在此处添加错误处理代码，如闪烁LED或输出调试信息 */
+        /* ?????????????????LED??????? */
     }
 }
 
-/* 在全局范围内定义存储空间 */
+/* ???????????? */
 static StaticTask_t xIdleTaskTCB;
 static StackType_t uxIdleTaskStack[configMINIMAL_STACK_SIZE];
 
-/* 实现所需的函数 */
+/* ??????? */
 void vApplicationGetIdleTaskMemory(StaticTask_t **ppxIdleTaskTCBBuffer,
                                    StackType_t **ppxIdleTaskStackBuffer,
                                    uint32_t *pulIdleTaskStackSize) {
-    /* 传递静态分配的空闲任务数据结构的地址 */
+    /* ?????????????????? */
     *ppxIdleTaskTCBBuffer = &xIdleTaskTCB;
 
-    /* 传递静态分配的空闲任务堆栈的地址 */
+    /* ???????????????? */
     *ppxIdleTaskStackBuffer = uxIdleTaskStack;
 
-    /* 传递堆栈大小 */
+    /* ?????? */
     *pulIdleTaskStackSize = configMINIMAL_STACK_SIZE;
 }
 
 
-/* 为定时器任务定义静态内存 */
+/* ???????????? */
 static StaticTask_t xTimerTaskTCB;
 static StackType_t uxTimerTaskStack[configTIMER_TASK_STACK_DEPTH];
 
 void vApplicationGetTimerTaskMemory(StaticTask_t **ppxTimerTaskTCBBuffer,
                                     StackType_t **ppxTimerTaskStackBuffer,
                                     uint32_t *pulTimerTaskStackSize) {
-    /* 传递静态分配的定时器任务数据结构的地址 */
+    /* ??????????????????? */
     *ppxTimerTaskTCBBuffer = &xTimerTaskTCB;
 
-    /* 传递静态分配的定时器任务堆栈的地址 */
+    /* ????????????????? */
     *ppxTimerTaskStackBuffer = uxTimerTaskStack;
 
-    /* 传递堆栈大小 */
+    /* ?????? */
     *pulTimerTaskStackSize = configTIMER_TASK_STACK_DEPTH;
 }
 
 #ifdef __cplusplus
 }
 #endif
+
+
+
+
+
+
+
+
+
+
 
 

@@ -8,6 +8,13 @@ constexpr float TRACKER_WEIGHTS[TRACKER_SENSOR_COUNT] = {
     TRACKER_WEIGHT_5, TRACKER_WEIGHT_6, TRACKER_WEIGHT_7, TRACKER_WEIGHT_8
 };
 
+// 物理从左到右对应的 Track 通道。
+// 你的实测结果是：实际第1颗显示在最右位，实际第8颗显示在最左位，并且第5、第6颗实测互换，所以这里用映射表修正。
+// 数字含义：0=Track1，1=Track2，...，7=Track8。
+constexpr uint8_t TRACKER_PHYSICAL_ORDER[TRACKER_SENSOR_COUNT] = {
+    7, 6, 5, 4, 2, 3, 1, 0
+};
+
 float lastValidError = 0.0f;
 
 #if defined(Tracker_Track1_PIN) && (defined(Tracker_Track1_PORT) || defined(Tracker_PORT))
@@ -119,6 +126,14 @@ bool readByIndex(const uint8_t index) {
         default: return false;
     }
 }
+
+bool readByPhysicalIndex(const uint8_t physicalIndex) {
+    if (physicalIndex >= TRACKER_SENSOR_COUNT) {
+        return false;
+    }
+
+    return readByIndex(TRACKER_PHYSICAL_ORDER[physicalIndex]);
+}
 } // namespace
 
 void Tracker::init() {
@@ -131,7 +146,7 @@ uint8_t Tracker::readRaw() {
     uint8_t raw = 0;
 
     for (uint8_t i = 0; i < TRACKER_SENSOR_COUNT; ++i) {
-        if (readByIndex(i)) {
+        if (readByPhysicalIndex(i)) {
             raw |= static_cast<uint8_t>(1U << i);
         }
     }
@@ -152,7 +167,7 @@ uint8_t Tracker::isBlack(const uint8_t index) {
     if (index >= TRACKER_SENSOR_COUNT) {
         return 0;
     }
-    return readByIndex(index) ? 1U : 0U;
+    return readByPhysicalIndex(index) ? 1U : 0U;
 }
 
 float Tracker::getError() {
@@ -185,3 +200,4 @@ void Tracker::reset() {
     lastValidError = 0.0f;
     PID_Reset(&TurnErrorPid);
 }
+

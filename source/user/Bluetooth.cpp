@@ -10,6 +10,29 @@ char rxBuffer[BLUETOOTH_RX_BUFFER_SIZE];
 uint16_t rxIndex = 0;
 bool receiving = false;
 
+char *trim(char *text)
+{
+    if (text == nullptr) {
+        return nullptr;
+    }
+
+    while (*text == ' ' || *text == '\t' || *text == '\r' || *text == '\n') {
+        ++text;
+    }
+
+    char *end = text + std::strlen(text);
+    while (end > text) {
+        const char ch = *(end - 1);
+        if (ch != ' ' && ch != '\t' && ch != '\r' && ch != '\n') {
+            break;
+        }
+        --end;
+    }
+    *end = '\0';
+
+    return text;
+}
+
 bool isSliderIndexValid(const char *name)
 {
     if (name == nullptr || name[0] == '\0' || name[1] != '\0') {
@@ -17,6 +40,29 @@ bool isSliderIndexValid(const char *name)
     }
     return name[0] >= '1' && name[0] <= '9';
 }
+
+void saveSliderValue(uint8_t index, float value)
+{
+    switch (index) {
+        case 1: Tuning::bluetoothSlider1 = value; break;
+        case 2: Tuning::bluetoothSlider2 = value; break;
+        case 3: Tuning::bluetoothSlider3 = value; break;
+        case 4: Tuning::bluetoothSlider4 = value; break;
+        case 5: Tuning::bluetoothSlider5 = value; break;
+        case 6: Tuning::bluetoothSlider6 = value; break;
+        case 7: Tuning::bluetoothSlider7 = value; break;
+        case 8: Tuning::bluetoothSlider8 = value; break;
+        case 9: Tuning::bluetoothSlider9 = value; break;
+        default: break;
+    }
+}
+
+void sendLine(const char *text)
+{
+    Bluetooth::send(text);
+    Bluetooth::send("\r\n");
+}
+
 void sendFixed2(float value)
 {
     int32_t scaled = static_cast<int32_t>(value * 100.0f + (value >= 0.0f ? 0.5f : -0.5f));
@@ -30,9 +76,7 @@ void sendFixed2(float value)
     const int32_t fraction = scaled % 100;
     char buffer[16];
 
-    // 绘图数据固定保留两位小数，方便同时观察目标值和实际值的细微变化。
     std::snprintf(buffer, sizeof(buffer), "%ld.%02ld", static_cast<long>(integer), static_cast<long>(fraction));
-
     Bluetooth::send(buffer);
 }
 }
@@ -108,7 +152,6 @@ void Bluetooth::process()
 {
     uint8_t ch;
 
-    // 把当前串口 FIFO 里已有的数据全部读出来；没有数据时会立刻返回，不会阻塞任务。
     while (DL_UART_receiveDataCheck(Bluetooth_INST, &ch)) {
         if (ch == '[') {
             receiving = true;
@@ -116,7 +159,6 @@ void Bluetooth::process()
             continue;
         }
 
-        // 没收到 '[' 之前的杂字符全部丢掉。
         if (!receiving) {
             continue;
         }
@@ -132,7 +174,6 @@ void Bluetooth::process()
         if (rxIndex < BLUETOOTH_RX_BUFFER_SIZE - 1) {
             rxBuffer[rxIndex++] = static_cast<char>(ch);
         } else {
-            // 包太长，丢弃这一包，等待下一次 '[' 重新开始。
             receiving = false;
             rxIndex = 0;
         }
@@ -145,75 +186,54 @@ void Bluetooth::processPacket(char *packet)
         return;
     }
 
-    // 收到什么完整包就回传什么完整包，方便先确认手机 -> 蓝牙 -> 单片机链路正常。
-    // 例如收到 [slider,1,12.3]，回传 [slider,1,12.3]\r\n。
-    send("[");
-    send(packet);
-    send("]\r\n");
-
-    // 使用 strtok 解析逗号分隔的数据。
-    // 注意：strtok 会把 packet 里的逗号改成 '\0'，所以原样回传必须放在解析前。
-    char *tag = std::strtok(packet, ",");
+    char *tag = trim(std::strtok(packet, ","));
 
     if (tag == nullptr) {
         return;
     }
 
     if (std::strcmp(tag, "key") == 0) {
-        char *name = std::strtok(nullptr, ",");
-        char *action = std::strtok(nullptr, ",");
+        char *name = trim(std::strtok(nullptr, ","));
+        char *action = trim(std::strtok(nullptr, ","));
 
         if (name && action) {
-            // 按键包格式：[key,编号,动作]
-            // 例：[key,1,up]、[key,2,down]
-            // 当前只做原样回传，不在这里加启动/停车逻辑。
-            (void) name;
-            (void) action;
+            char ack[24];
+            if (std::strcmp(action, "up") == 0) {
+                std::snprintf(ack, sizeof(ack), "K%sUP", name);
+            } else if (std::strcmp(action, "down") == 0) {
+                std::snprintf(ack, sizeof(ack), "K%sDOWN", name);
+            } else {
+                std::snprintf(ack, sizeof(ack), "K%s:%s", name, action);
+            }
+            sendLine(ack);
         }
     } else if (std::strcmp(tag, "slider") == 0) {
-        char *name = std::strtok(nullptr, ",");
-        char *value = std::strtok(nullptr, ",");
+        char *name = trim(std::strtok(nullptr, ","));
+        char *value = trim(std::strtok(nullptr, ","));
 
         if (isSliderIndexValid(name) && value) {
             const uint8_t index = static_cast<uint8_t>(name[0] - '0');
-            const float sliderValue = static_cast<float>(std::atof(value));
+            saveSliderValue(index, static_cast<float>(std::atof(value)));
 
-            // 滑块包格式：[slider,编号,数值]，这里只把数值保存到 Tuning。
-            switch (index) {
-                case 1: Tuning::bluetoothSlider1 = sliderValue; break;
-                case 2: Tuning::bluetoothSlider2 = sliderValue; break;
-                case 3: Tuning::bluetoothSlider3 = sliderValue; break;
-                case 4: Tuning::bluetoothSlider4 = sliderValue; break;
-                case 5: Tuning::bluetoothSlider5 = sliderValue; break;
-                case 6: Tuning::bluetoothSlider6 = sliderValue; break;
-                case 7: Tuning::bluetoothSlider7 = sliderValue; break;
-                case 8: Tuning::bluetoothSlider8 = sliderValue; break;
-                case 9: Tuning::bluetoothSlider9 = sliderValue; break;
-                default: break;
-            }
+            char ack[40];
+            std::snprintf(ack, sizeof(ack), "S%s:%s", name, value);
+            sendLine(ack);
         }
     } else if (std::strcmp(tag, "joystick") == 0) {
-        char *lhText = std::strtok(nullptr, ",");
-        char *lvText = std::strtok(nullptr, ",");
-        char *rhText = std::strtok(nullptr, ",");
-        char *rvText = std::strtok(nullptr, ",");
+        char *lhText = trim(std::strtok(nullptr, ","));
+        char *lvText = trim(std::strtok(nullptr, ","));
+        char *rhText = trim(std::strtok(nullptr, ","));
+        char *rvText = trim(std::strtok(nullptr, ","));
 
         if (lhText && lvText && rhText && rvText) {
-            const float diff = static_cast<float>(std::atof(lhText));
-            const float speed = static_cast<float>(std::atof(lvText));
-            const float rh = static_cast<float>(std::atof(rhText));
-            const float rv = static_cast<float>(std::atof(rvText));
+            Tuning::bluetoothJoystickDiff = static_cast<float>(std::atof(lhText));
+            Tuning::bluetoothJoystickSpeed = static_cast<float>(std::atof(lvText));
+            Tuning::bluetoothJoystickRh = static_cast<float>(std::atof(rhText));
+            Tuning::bluetoothJoystickRv = static_cast<float>(std::atof(rvText));
 
-            // 摇杆包格式：[joystick,lh,lv,rh,rv]。
-            // 这里只把数据保存到 Tuning，不真正控制电机。
-            Tuning::bluetoothJoystickDiff = diff;
-            Tuning::bluetoothJoystickSpeed = speed;
-            Tuning::bluetoothJoystickRh = rh;
-            Tuning::bluetoothJoystickRv = rv;
+            char ack[48];
+            std::snprintf(ack, sizeof(ack), "J:%s,%s", lhText, lvText);
+            sendLine(ack);
         }
     }
 }
-
-
-
-

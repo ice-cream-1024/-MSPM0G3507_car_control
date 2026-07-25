@@ -10,8 +10,14 @@
 
 /*
  * 八路循迹模块。
- * 当前硬件从左到右：A24、B25、B24、B20、A14、B18、B19、A30。
- * 当前约定：高电平表示检测到黑线；readRaw() 的 bit0 表示最左侧传感器。
+ * 当前约定：高电平表示检测到黑线。
+ *
+ * 软件对外统一使用“实际物理从左到右”的顺序：
+ *   index 0 = 实际最左边第1颗
+ *   index 7 = 实际最右边第8颗
+ *
+ * 你当前实测接线和 Track1~Track8 是反向的，所以 Tracker.cpp 里用
+ * TRACKER_PHYSICAL_ORDER 做了映射修正。上层不要再关心真实线接到了哪个 Track 通道。
  */
 class Tracker : public Base {
 public:
@@ -21,13 +27,14 @@ public:
     // 预留扩展入口，当前为空。
     static void inject();
 
-    // 读取八路循迹原始状态。bit0 为最左侧，bit7 为最右侧；1 表示黑线。
+    // 读取八路循迹原始状态。bit0 为实际最左侧，bit7 为实际最右侧；1 表示黑线。
     static uint8_t readRaw();
 
-    // 把 readRaw() 结果转成 8 字符字符串，例如 "00011000"，方便串口/OLED 调试顺序。
+    // 把 readRaw() 结果转成 8 字符字符串。
+    // 例：实际第1颗检测到黑线 -> "10000000"；实际第8颗检测到黑线 -> "00000001"。
     static void getRawString(char out[9]);
 
-    // 判断指定通道是否检测到黑线。index 范围 0~7，0 表示最左侧。
+    // 判断指定物理位置是否检测到黑线。index 范围 0~7，0 表示实际最左侧。
     static uint8_t isBlack(uint8_t index);
 
     // 计算循迹加权误差。没有任何传感器检测到黑线时，返回上一次有效误差。

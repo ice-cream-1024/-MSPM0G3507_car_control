@@ -10,6 +10,7 @@ constexpr uint32_t ECHO_HIGH_TIMEOUT_US = 30000U;
 uint32_t lastEchoTimeUs = 0U;
 float lastDistanceCm = 0.0f;
 bool lastValid = false;
+Ultrasonic::Status lastStatus = Ultrasonic::Status::Idle;
 
 void delayUs(uint32_t us)
 {
@@ -27,6 +28,7 @@ void Ultrasonic::init()
     lastEchoTimeUs = 0U;
     lastDistanceCm = 0.0f;
     lastValid = false;
+    lastStatus = Status::Idle;
     DL_GPIO_clearPins(Ultrasonic_PORT, Ultrasonic_Trig_PIN);
 }
 
@@ -48,6 +50,7 @@ bool Ultrasonic::measure()
     while (!readEcho()) {
         if (++waitUs >= ECHO_START_TIMEOUT_US) {
             lastEchoTimeUs = 0U;
+            lastStatus = Status::EchoLowTimeout;
             return false;
         }
         delayUs(1U);
@@ -57,6 +60,7 @@ bool Ultrasonic::measure()
     while (readEcho()) {
         if (++highUs >= ECHO_HIGH_TIMEOUT_US) {
             lastEchoTimeUs = highUs;
+            lastStatus = Status::EchoHighTimeout;
             return false;
         }
         delayUs(1U);
@@ -65,6 +69,7 @@ bool Ultrasonic::measure()
     lastEchoTimeUs = highUs;
     lastDistanceCm = static_cast<float>(lastEchoTimeUs) / 58.0f;
     lastValid = true;
+    lastStatus = Status::Ok;
     return true;
 }
 
@@ -88,10 +93,35 @@ bool Ultrasonic::isValid()
     return lastValid;
 }
 
+Ultrasonic::Status Ultrasonic::status()
+{
+    return lastStatus;
+}
+
+uint8_t Ultrasonic::echoLevel()
+{
+    return readEcho() ? 1U : 0U;
+}
+
+const char *Ultrasonic::statusText()
+{
+    switch (lastStatus) {
+        case Status::Ok: return "OK";
+        case Status::EchoLowTimeout: return "LOW";
+        case Status::EchoHighTimeout: return "HIGH";
+        case Status::Idle:
+        default: return "IDLE";
+    }
+}
+
 void Ultrasonic::sendDebug()
 {
     if (!lastValid) {
-        TypeCUart::sendLine("ultrasonic:invalid");
+        TypeCUart::send("ultrasonic:");
+        TypeCUart::send(statusText());
+        TypeCUart::send(",echoLevel:");
+        TypeCUart::sendInt(static_cast<int32_t>(echoLevel()));
+        TypeCUart::sendLine("");
         return;
     }
 
@@ -101,4 +131,3 @@ void Ultrasonic::sendDebug()
     TypeCUart::sendInt(static_cast<int32_t>(lastEchoTimeUs));
     TypeCUart::sendLine("us");
 }
-

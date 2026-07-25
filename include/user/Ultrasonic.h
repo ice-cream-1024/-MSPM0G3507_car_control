@@ -22,6 +22,13 @@
  */
 class Ultrasonic : public Base {
 public:
+    enum class Status : uint8_t {
+        Idle = 0,        // 还没有开始测量。
+        Ok,              // 最近一次测量成功。
+        EchoLowTimeout,  // 等待 ECHO 变高超时，常见于 ECHO 没接对、模块没供电、TRIG 没触发。
+        EchoHighTimeout  // ECHO 一直保持高电平，常见于接线异常或模块异常。
+    };
+
     /**
      * @brief 初始化超声波模块的软件状态。
      *
@@ -73,6 +80,21 @@ public:
      * true 表示收到完整 ECHO 脉冲；false 表示等待上升沿、下降沿或脉宽测量超时。
      */
     static bool isValid();
+
+    /**
+     * @brief 获取最近一次测量状态，用于 OLED/串口诊断失败原因。
+     */
+    static Status status();
+
+    /**
+     * @brief 直接读取当前 ECHO 引脚电平。1 表示 PB14 当前为高，0 表示当前为低。
+     */
+    static uint8_t echoLevel();
+
+    /**
+     * @brief 获取状态短字符串：OK / LOW / HIGH / IDLE。
+     */
+    static const char *statusText();
 
     /**
      * @brief 通过板载 Type-C 串口发送最近一次测距结果。
