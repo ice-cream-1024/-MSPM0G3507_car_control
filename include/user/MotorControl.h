@@ -15,6 +15,10 @@ public:
     // 预留扩展入口，当前为空。
     static void inject();
 
+    // 速度闭环测试入口：leftTargetSpeed/rightTargetSpeed 是左右轮目标速度，单位是“一个控制周期内的编码器脉冲数”。
+    // 实际速度和目标速度会缓存到 Tuning，低优先级调试任务再统一发送 [plot,左目标,左实际,右目标,右实际]。
+    static void speedClosedLoopTest(float leftTargetSpeed, float rightTargetSpeed);
+
     // 仅依靠左右编码器速度 PID 直线行驶。
     // speed 是左右轮共同目标速度，单位是“一个控制周期内的目标编码器脉冲数”。
     static void straightByEncoder(float speed);
@@ -37,6 +41,9 @@ private:
 
     // 底层速度闭环入口：给左右轮目标速度，内部读取编码器并计算 PWM。
     static void moveByTargetSpeed(float leftTargetSpeed, float rightTargetSpeed);
+
+    // 速度闭环公共核心：读取编码器实际速度，计算 PWM，并缓存绘图数据。
+    static void speedClosedLoopCore(float leftTargetSpeed, float rightTargetSpeed);
 };
 
 #endif // MOTOR_CONTROL_H

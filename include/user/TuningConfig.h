@@ -10,11 +10,11 @@
 #define CAR_BASE_SPEED                         30.0f
 
 /* 左右轮编码器速度 PID：目标速度 -> PWM。 */
-#define ENCODER_LEFT_PID_KP                    40.455
+#define ENCODER_LEFT_PID_KP                    0.0
 #define ENCODER_LEFT_PID_KI                    0.0
 #define ENCODER_LEFT_PID_KD                    0.0
 
-#define ENCODER_RIGHT_PID_KP                   40.455
+#define ENCODER_RIGHT_PID_KP                   0.0
 #define ENCODER_RIGHT_PID_KI                   0.0
 #define ENCODER_RIGHT_PID_KD                   0.0
 
@@ -91,6 +91,12 @@ inline float bluetoothJoystickRh = 0.0f;
 
 /* 来自蓝牙包 [joystick,lh,lv,rh,rv] 的 rv：当前只保存，不参与控制。 */
 inline float bluetoothJoystickRv = 0.0f;
+
+/* 速度闭环绘图缓存：[plot,左目标,左实际,右目标,右实际] 使用。 */
+inline float speedPlotLeftTarget = 0.0f;
+inline float speedPlotLeftActual = 0.0f;
+inline float speedPlotRightTarget = 0.0f;
+inline float speedPlotRightActual = 0.0f;
 
 } // namespace Tuning
 #endif

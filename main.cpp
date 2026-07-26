@@ -13,6 +13,7 @@
 #include <include/user/Motor.h>
 #include <include/user/MotorControl.h>
 #include <include/user/Oled.h>
+#include <include/user/Pid.h>
 #include <include/user/Tracker.h>
 #include <include/user/TuningConfig.h>
 #include <include/user/TypeCUart.h>
@@ -22,9 +23,9 @@
 
 #define ENABLE_LED_TASK          1
 #define ENABLE_BLUETOOTH_TASK    1
-#define ENABLE_DEBUG_TASK        0
+#define ENABLE_DEBUG_TASK        1
 #define ENABLE_KEY_TASK          1
-#define ENABLE_OLED_TASK         1
+#define ENABLE_OLED_TASK         0
 #define ENABLE_ULTRASONIC_TASK   0
 #define ENABLE_CONTROL_TASK      1
 #define ENABLE_ENCODER_BT_TASK   0
@@ -133,23 +134,17 @@ static void createApplicationTasks() {
 [[noreturn]] void vDebugTask(void *pvParameters) {
     (void) pvParameters;
 
-    char trackerRaw[9];
-
     while (true) {
-        Tracker::getRawString(trackerRaw);
-
-        Bluetooth::send("[track,");
-        Bluetooth::send(trackerRaw);
-        Bluetooth::send("]\r\n");
-
-        // ???????????? Encoder::getLeft()/getRight() ????????????
-        Bluetooth::sendPlot(static_cast<float>(Encoder::getLeftTotal()),
-                            static_cast<float>(Encoder::getRightTotal()));
-
-        vTaskDelay(pdMS_TO_TICKS(300));
+        const float values[4] = {
+            Tuning::speedPlotLeftTarget,
+            Tuning::speedPlotLeftActual,
+            Tuning::speedPlotRightTarget,
+            Tuning::speedPlotRightActual,
+        };
+        Bluetooth::sendPlot(values, 4);
+        vTaskDelay(pdMS_TO_TICKS(100));
     }
 }
-
 [[noreturn]] void vKeyTask(void *pvParameters) {
     (void) pvParameters;
 
@@ -214,12 +209,33 @@ static void createApplicationTasks() {
 
     Motor::stop();
 
+    uint8_t controlDivider = 0;
+    uint8_t plotDivider = 0;
+
     while (true) {
-        // joystick 包格式：[joystick,数1,数2,数3,数4]
-        // 蓝牙模块只负责解析保存；真正的电机控制统一放在控制任务里。
-        // 当前测试约定：数2 -> 左电机 PWM，数4 -> 右电机 PWM。
+        // 1ms 高频采样编码器，减少 AB 状态漏采。
         Encoder::poll();
-        Motor::move(Tuning::bluetoothJoystickSpeed, Tuning::bluetoothJoystickRv);
+
+        ++controlDivider;
+        if (controlDivider >= 10U) {
+            controlDivider = 0;
+
+            // slider1/2/3 -> 左轮速度 PID 的 Kp/Ki/Kd。
+            EncoderLPid.Kp = Tuning::bluetoothSlider1;
+            EncoderLPid.Ki = Tuning::bluetoothSlider2;
+            EncoderLPid.Kd = Tuning::bluetoothSlider3;
+
+            // slider4/5/6 -> 右轮速度 PID 的 Kp/Ki/Kd。
+            EncoderRPid.Kp = Tuning::bluetoothSlider4;
+            EncoderRPid.Ki = Tuning::bluetoothSlider5;
+            EncoderRPid.Kd = Tuning::bluetoothSlider6;
+
+            // joystick 包格式：[joystick,数1,左目标速度,数3,右目标速度]
+            // 数2作为左轮目标速度，数4作为右轮目标速度。
+            MotorControl::speedClosedLoopTest(Tuning::bluetoothJoystickSpeed,
+                                              Tuning::bluetoothJoystickRv);
+        }
+
         vTaskDelay(pdMS_TO_TICKS(1));
     }
 }

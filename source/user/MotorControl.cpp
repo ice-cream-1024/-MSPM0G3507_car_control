@@ -22,6 +22,10 @@ void MotorControl::init() {
 
 void MotorControl::inject() {}
 
+void MotorControl::speedClosedLoopTest(const float leftTargetSpeed, const float rightTargetSpeed) {
+    speedClosedLoopCore(leftTargetSpeed, rightTargetSpeed);
+}
+
 void MotorControl::straightByEncoder(const float speed) {
     moveByTargetSpeed(speed, speed);
 }
@@ -93,6 +97,10 @@ float MotorControl::anglePidByError(const float error) {
 }
 
 void MotorControl::moveByTargetSpeed(const float leftTargetSpeed, const float rightTargetSpeed) {
+    speedClosedLoopCore(leftTargetSpeed, rightTargetSpeed);
+}
+
+void MotorControl::speedClosedLoopCore(const float leftTargetSpeed, const float rightTargetSpeed) {
     const int64_t leftActualSpeed = Encoder::getLeft();
     const int64_t rightActualSpeed = Encoder::getRight();
 
@@ -100,5 +108,11 @@ void MotorControl::moveByTargetSpeed(const float leftTargetSpeed, const float ri
     PID_caculate(&EncoderRPid, rightActualSpeed, rightTargetSpeed);
 
     Motor::move(EncoderLPid.output, EncoderRPid.output);
+
+    Tuning::speedPlotLeftTarget = leftTargetSpeed;
+    Tuning::speedPlotLeftActual = static_cast<float>(leftActualSpeed);
+    Tuning::speedPlotRightTarget = rightTargetSpeed;
+    Tuning::speedPlotRightActual = static_cast<float>(rightActualSpeed);
+
 }
 
