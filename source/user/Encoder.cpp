@@ -6,14 +6,16 @@ volatile int64_t rightPulseCount = 0;
 volatile int64_t leftTotalPulseCount = 0;
 volatile int64_t rightTotalPulseCount = 0;
 
-constexpr int8_t LEFT_ENCODER_SIGN = -1;
-constexpr int8_t RIGHT_ENCODER_SIGN = 1;
+// PWM 正数前进时实测 L/R 都在减小，所以对外符号整体取反，让前进方向为正。
+// 左轮原始顺时针为负向，右轮原始顺时针为正向；这里按小车前进方向统一修正。
+constexpr int8_t LEFT_ENCODER_SIGN = 1;
+constexpr int8_t RIGHT_ENCODER_SIGN = -1;
 
-// 测试阶段先用轮询 A 相边沿，避免 GPIO 中断配置问题影响硬件排查。
+// 当前使用 FreeRTOS 控制任务 1ms 轮询解码，暂时不启用 GPIO 中断计数。
 constexpr bool ENCODER_USE_GPIO_INTERRUPT = false;
 
-bool lastLeftA = false;
-bool lastRightA = false;
+uint8_t lastLeftState = 0;
+uint8_t lastRightState = 0;
 
 uint32_t lockIrq() {
     const uint32_t primask = __get_PRIMASK();
@@ -43,6 +45,33 @@ bool readRightB() {
     return DL_GPIO_readPins(Encoder_RightB_PORT, Encoder_RightB_PIN) != 0U;
 }
 
+uint8_t makeState(bool a, bool b) {
+    return static_cast<uint8_t>((a ? 2U : 0U) | (b ? 1U : 0U));
+}
+
+uint8_t readLeftState() {
+    return makeState(readLeftA(), readLeftB());
+}
+
+uint8_t readRightState() {
+    return makeState(readRightA(), readRightB());
+}
+
+int8_t decodeStep(uint8_t previous, uint8_t current) {
+    // 状态编码：00=0, 01=1, 10=2, 11=3。
+    // +1 对应 00->01->11->10->00。
+    // -1 对应 00->10->11->01->00。
+    // 00->11、01->10 这类两个 bit 同时变化属于非法跳变，记 0，避免抖动造成乱计数。
+    static constexpr int8_t table[16] = {
+         0,  1, -1,  0,
+        -1,  0,  0,  1,
+         1,  0,  0, -1,
+         0, -1,  1,  0,
+    };
+
+    return table[((previous & 0x03U) << 2U) | (current & 0x03U)];
+}
+
 void addLeftPulse(int64_t pulse) {
     leftPulseCount += pulse;
     leftTotalPulseCount += pulse;
@@ -58,8 +87,8 @@ void Encoder::init() {
     reset();
     resetTotal();
 
-    lastLeftA = readLeftA();
-    lastRightA = readRightA();
+    lastLeftState = readLeftState();
+    lastRightState = readRightState();
 
     if (ENCODER_USE_GPIO_INTERRUPT) {
         DL_GPIO_clearInterruptStatus(Encoder_LeftA_PORT, Encoder_LeftA_PIN | Encoder_RightA_PIN);
@@ -71,24 +100,26 @@ void Encoder::init() {
 void Encoder::inject() {}
 
 void Encoder::poll() {
-    const bool leftA = readLeftA();
-    const bool rightA = readRightA();
+    const uint8_t leftState = readLeftState();
+    const uint8_t rightState = readRightState();
 
-    if (leftA != lastLeftA) {
-        const int64_t pulse = readLeftB() ? 1 : -1;
+    const int8_t leftStep = decodeStep(lastLeftState, leftState);
+    const int8_t rightStep = decodeStep(lastRightState, rightState);
+
+    if (leftStep != 0) {
         const uint32_t primask = lockIrq();
-        addLeftPulse(pulse);
+        addLeftPulse(leftStep);
         unlockIrq(primask);
-        lastLeftA = leftA;
     }
 
-    if (rightA != lastRightA) {
-        const int64_t pulse = readRightB() ? 1 : -1;
+    if (rightStep != 0) {
         const uint32_t primask = lockIrq();
-        addRightPulse(pulse);
+        addRightPulse(rightStep);
         unlockIrq(primask);
-        lastRightA = rightA;
     }
+
+    lastLeftState = leftState;
+    lastRightState = rightState;
 }
 
 int64_t Encoder::getLeft() {
@@ -141,7 +172,6 @@ int64_t Encoder::getAverageTotal() {
     return (left + right) / 2;
 }
 
-
 uint8_t Encoder::leftALevel() {
     return readLeftA() ? 1U : 0U;
 }
@@ -157,6 +187,7 @@ uint8_t Encoder::rightALevel() {
 uint8_t Encoder::rightBLevel() {
     return readRightB() ? 1U : 0U;
 }
+
 void Encoder::resetTotal() {
     const uint32_t primask = lockIrq();
     leftTotalPulseCount = 0;
@@ -168,15 +199,7 @@ extern "C" void GROUP1_IRQHandler(void) {
     const uint32_t gpioAInterrupts = DL_GPIO_getEnabledInterruptStatus(GPIOA, 0xFFFFFFFFU);
 
     if (ENCODER_USE_GPIO_INTERRUPT) {
-        if ((gpioAInterrupts & Encoder_LeftA_PIN) != 0U) {
-            const int64_t pulse = readLeftB() ? 1 : -1;
-            addLeftPulse(pulse);
-        }
-
-        if ((gpioAInterrupts & Encoder_RightA_PIN) != 0U) {
-            const int64_t pulse = readRightB() ? 1 : -1;
-            addRightPulse(pulse);
-        }
+        Encoder::poll();
     }
 
     if (gpioAInterrupts != 0U) {
@@ -188,4 +211,3 @@ extern "C" void GROUP1_IRQHandler(void) {
         DL_GPIO_clearInterruptStatus(GPIOB, gpioBInterrupts);
     }
 }
-

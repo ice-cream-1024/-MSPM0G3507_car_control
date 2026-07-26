@@ -14,6 +14,7 @@
 #include <include/user/MotorControl.h>
 #include <include/user/Oled.h>
 #include <include/user/Tracker.h>
+#include <include/user/TuningConfig.h>
 #include <include/user/TypeCUart.h>
 #include <include/user/Ultrasonic.h>
 
@@ -26,7 +27,7 @@
 #define ENABLE_OLED_TASK         1
 #define ENABLE_ULTRASONIC_TASK   0
 #define ENABLE_CONTROL_TASK      1
-#define ENABLE_ENCODER_BT_TASK   1
+#define ENABLE_ENCODER_BT_TASK   0
 #define ENABLE_ENCODER_BT_REPORT 0
 #define ENABLE_IMU_INIT          0
 
@@ -214,12 +215,14 @@ static void createApplicationTasks() {
     Motor::stop();
 
     while (true) {
-        // ??????????????????
-        // ??????????????????????? MotorControl::straightByEncoder() ? lineTrack()?
-        vTaskDelay(pdMS_TO_TICKS(10));
+        // joystick 包格式：[joystick,数1,数2,数3,数4]
+        // 蓝牙模块只负责解析保存；真正的电机控制统一放在控制任务里。
+        // 当前测试约定：数2 -> 左电机 PWM，数4 -> 右电机 PWM。
+        Encoder::poll();
+        Motor::move(Tuning::bluetoothJoystickSpeed, Tuning::bluetoothJoystickRv);
+        vTaskDelay(pdMS_TO_TICKS(1));
     }
 }
-
 /***************** ??? ******************/
 
 [[noreturn]] void vEncoderBluetoothTask(void *pvParameters) {

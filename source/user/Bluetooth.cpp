@@ -232,8 +232,9 @@ void Bluetooth::processPacket(char *packet)
             Tuning::bluetoothJoystickRv = static_cast<float>(std::atof(rvText));
 
             char ack[48];
-            std::snprintf(ack, sizeof(ack), "J:%s,%s", lhText, lvText);
+            std::snprintf(ack, sizeof(ack), "J:%s,%s,%s,%s", lhText, lvText, rhText, rvText);
             sendLine(ack);
         }
     }
 }
+

@@ -1,5 +1,12 @@
 #include "../../include/user/Motor.h"
 
+namespace {
+// 实车测试结果：左右电机正负方向都与软件约定相反。
+// 外部仍然使用“正 PWM 前进，负 PWM 后退”，这里统一转换到底层方向引脚。
+constexpr double LEFT_MOTOR_DIRECTION_SIGN = -1.0;
+constexpr double RIGHT_MOTOR_DIRECTION_SIGN = -1.0;
+}
+
 void Motor::init() {
     stop();
 }
@@ -22,13 +29,14 @@ void Motor::stop() {
 }
 
 void Motor::setLeft(const double pwm) {
-    const uint16_t duty = limitDuty(pwm);
+    const double hardwarePwm = pwm * LEFT_MOTOR_DIRECTION_SIGN;
+    const uint16_t duty = limitDuty(hardwarePwm);
     DL_TimerA_setCaptureCompareValue(Motor_INST, MOTOR_PWM_MAX - duty, GPIO_Motor_C0_IDX);
 
-    if (pwm > 0.0) {
+    if (hardwarePwm > 0.0) {
         DL_GPIO_setPins(MotorDirection_AIN1_PORT, MotorDirection_AIN1_PIN);
         DL_GPIO_clearPins(MotorDirection_AIN2_PORT, MotorDirection_AIN2_PIN);
-    } else if (pwm < 0.0) {
+    } else if (hardwarePwm < 0.0) {
         DL_GPIO_clearPins(MotorDirection_AIN1_PORT, MotorDirection_AIN1_PIN);
         DL_GPIO_setPins(MotorDirection_AIN2_PORT, MotorDirection_AIN2_PIN);
     } else {
@@ -38,13 +46,14 @@ void Motor::setLeft(const double pwm) {
 }
 
 void Motor::setRight(const double pwm) {
-    const uint16_t duty = limitDuty(pwm);
+    const double hardwarePwm = pwm * RIGHT_MOTOR_DIRECTION_SIGN;
+    const uint16_t duty = limitDuty(hardwarePwm);
     DL_TimerA_setCaptureCompareValue(Motor_INST, MOTOR_PWM_MAX - duty, GPIO_Motor_C1_IDX);
 
-    if (pwm > 0.0) {
+    if (hardwarePwm > 0.0) {
         DL_GPIO_setPins(MotorDirection_BIN1_PORT, MotorDirection_BIN1_PIN);
         DL_GPIO_clearPins(MotorDirection_BIN2_PORT, MotorDirection_BIN2_PIN);
-    } else if (pwm < 0.0) {
+    } else if (hardwarePwm < 0.0) {
         DL_GPIO_clearPins(MotorDirection_BIN1_PORT, MotorDirection_BIN1_PIN);
         DL_GPIO_setPins(MotorDirection_BIN2_PORT, MotorDirection_BIN2_PIN);
     } else {
@@ -64,3 +73,4 @@ uint16_t Motor::limitDuty(const double pwm) {
     }
     return static_cast<uint16_t>(duty);
 }
+
