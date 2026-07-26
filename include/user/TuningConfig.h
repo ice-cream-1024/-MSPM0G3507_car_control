@@ -92,6 +92,12 @@ inline float bluetoothJoystickRh = 0.0f;
 /* 来自蓝牙包 [joystick,lh,lv,rh,rv] 的 rv：当前只保存，不参与控制。 */
 inline float bluetoothJoystickRv = 0.0f;
 
+/* 编码器速度测试绘图缓存：[plot,左PWM,左速度,右PWM,右速度] 使用。 */
+inline float speedTestLeftPwm = 0.0f;
+inline float speedTestLeftSpeed = 0.0f;
+inline float speedTestRightPwm = 0.0f;
+inline float speedTestRightSpeed = 0.0f;
+
 } // namespace Tuning
 #endif
 

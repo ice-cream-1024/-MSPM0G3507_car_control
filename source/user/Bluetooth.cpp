@@ -230,10 +230,7 @@ void Bluetooth::processPacket(char *packet)
             Tuning::bluetoothJoystickSpeed = static_cast<float>(std::atof(lvText));
             Tuning::bluetoothJoystickRh = static_cast<float>(std::atof(rhText));
             Tuning::bluetoothJoystickRv = static_cast<float>(std::atof(rvText));
-
-            char ack[48];
-            std::snprintf(ack, sizeof(ack), "J:%s,%s,%s,%s", lhText, lvText, rhText, rvText);
-            sendLine(ack);
+            // joystick 数据频率高，本分支不回传 J 包，避免阻塞蓝牙接收和绘图发送。
         }
     }
 }

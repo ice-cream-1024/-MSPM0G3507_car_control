@@ -22,7 +22,7 @@
 
 #define ENABLE_LED_TASK          1
 #define ENABLE_BLUETOOTH_TASK    1
-#define ENABLE_DEBUG_TASK        0
+#define ENABLE_DEBUG_TASK        1
 #define ENABLE_KEY_TASK          1
 #define ENABLE_OLED_TASK         1
 #define ENABLE_ULTRASONIC_TASK   0
@@ -133,23 +133,17 @@ static void createApplicationTasks() {
 [[noreturn]] void vDebugTask(void *pvParameters) {
     (void) pvParameters;
 
-    char trackerRaw[9];
-
     while (true) {
-        Tracker::getRawString(trackerRaw);
-
-        Bluetooth::send("[track,");
-        Bluetooth::send(trackerRaw);
-        Bluetooth::send("]\r\n");
-
-        // ???????????? Encoder::getLeft()/getRight() ????????????
-        Bluetooth::sendPlot(static_cast<float>(Encoder::getLeftTotal()),
-                            static_cast<float>(Encoder::getRightTotal()));
-
-        vTaskDelay(pdMS_TO_TICKS(300));
+        const float values[4] = {
+            Tuning::speedTestLeftPwm,
+            Tuning::speedTestLeftSpeed,
+            Tuning::speedTestRightPwm,
+            Tuning::speedTestRightSpeed,
+        };
+        Bluetooth::sendPlot(values, 4);
+        vTaskDelay(pdMS_TO_TICKS(100));
     }
 }
-
 [[noreturn]] void vKeyTask(void *pvParameters) {
     (void) pvParameters;
 
@@ -214,16 +208,34 @@ static void createApplicationTasks() {
 
     Motor::stop();
 
+    uint8_t speedDivider = 0;
+
     while (true) {
-        // joystick 包格式：[joystick,数1,数2,数3,数4]
-        // 蓝牙模块只负责解析保存；真正的电机控制统一放在控制任务里。
-        // 当前测试约定：数2 -> 左电机 PWM，数4 -> 右电机 PWM。
+        // 1ms 高频采样编码器，减少 AB 状态漏采。
         Encoder::poll();
-        Motor::move(Tuning::bluetoothJoystickSpeed, Tuning::bluetoothJoystickRv);
+
+        ++speedDivider;
+        if (speedDivider >= 10U) {
+            speedDivider = 0;
+
+            // joystick 包格式：[joystick,数1,左PWM,数3,右PWM]
+            // 当前分支只测试“给 PWM 后编码器速度是多少”，不做速度 PID 闭环。
+            const float leftPwm = Tuning::bluetoothJoystickSpeed;
+            const float rightPwm = Tuning::bluetoothJoystickRv;
+            const int64_t leftSpeed = Encoder::getLeft();
+            const int64_t rightSpeed = Encoder::getRight();
+
+            Motor::move(leftPwm, rightPwm);
+
+            Tuning::speedTestLeftPwm = leftPwm;
+            Tuning::speedTestLeftSpeed = static_cast<float>(leftSpeed);
+            Tuning::speedTestRightPwm = rightPwm;
+            Tuning::speedTestRightSpeed = static_cast<float>(rightSpeed);
+        }
+
         vTaskDelay(pdMS_TO_TICKS(1));
     }
-}
-/***************** ??? ******************/
+}/***************** ??? ******************/
 
 [[noreturn]] void vEncoderBluetoothTask(void *pvParameters) {
     (void) pvParameters;
