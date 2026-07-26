@@ -8,14 +8,19 @@ volatile int64_t rightTotalPulseCount = 0;
 
 // PWM 正数前进时实测 L/R 都在减小，所以对外符号整体取反，让前进方向为正。
 // 左轮原始顺时针为负向，右轮原始顺时针为正向；这里按小车前进方向统一修正。
-constexpr int8_t LEFT_ENCODER_SIGN = 1;
-constexpr int8_t RIGHT_ENCODER_SIGN = -1;
+constexpr int8_t LEFT_ENCODER_SIGN = -1;
+constexpr int8_t RIGHT_ENCODER_SIGN = 1;
 
-// 当前使用 FreeRTOS 控制任务 1ms 轮询解码，暂时不启用 GPIO 中断计数。
-constexpr bool ENCODER_USE_GPIO_INTERRUPT = false;
+// 当前使用 GPIOA 中断计数：左右 A 相上升沿触发，读取 B 相判断方向。
+constexpr bool ENCODER_USE_GPIO_INTERRUPT = true;
+constexpr float SPEED_FILTER_ALPHA = 0.2f;
 
 uint8_t lastLeftState = 0;
 uint8_t lastRightState = 0;
+bool leftSpeedFilterReady = false;
+bool rightSpeedFilterReady = false;
+float leftPulseFiltered = 0.0f;
+float rightPulseFiltered = 0.0f;
 
 uint32_t lockIrq() {
     const uint32_t primask = __get_PRIMASK();
@@ -72,6 +77,12 @@ int8_t decodeStep(uint8_t previous, uint8_t current) {
     return table[((previous & 0x03U) << 2U) | (current & 0x03U)];
 }
 
+int8_t decodeARisingStep(bool bLevel) {
+    // SysConfig 当前只给左右 A 相配置了上升沿中断。
+    // A 相上升沿到来时读取 B 相即可判断方向：B=1 为 +1，B=0 为 -1。
+    return bLevel ? 1 : -1;
+}
+
 void addLeftPulse(int64_t pulse) {
     leftPulseCount += pulse;
     leftTotalPulseCount += pulse;
@@ -80,6 +91,22 @@ void addLeftPulse(int64_t pulse) {
 void addRightPulse(int64_t pulse) {
     rightPulseCount += pulse;
     rightTotalPulseCount += pulse;
+}
+float calculateSpeedPps(const int64_t pulse, const uint32_t sampleMs, bool &filterReady, float &pulseFiltered) {
+    if (sampleMs == 0U) {
+        return 0.0f;
+    }
+
+    const float pulseFloat = static_cast<float>(pulse);
+    if (!filterReady) {
+        pulseFiltered = pulseFloat;
+        filterReady = true;
+    } else {
+        pulseFiltered = pulseFiltered * (1.0f - SPEED_FILTER_ALPHA) + pulseFloat * SPEED_FILTER_ALPHA;
+    }
+
+    const float sampleSeconds = static_cast<float>(sampleMs) / 1000.0f;
+    return pulseFiltered / sampleSeconds;
 }
 } // namespace
 
@@ -122,7 +149,7 @@ void Encoder::poll() {
     lastRightState = rightState;
 }
 
-int64_t Encoder::getLeft() {
+int64_t Encoder::getLeftPulse() {
     const uint32_t primask = lockIrq();
     const int64_t count = leftPulseCount;
     leftPulseCount = 0;
@@ -131,7 +158,7 @@ int64_t Encoder::getLeft() {
     return count * LEFT_ENCODER_SIGN;
 }
 
-int64_t Encoder::getRight() {
+int64_t Encoder::getRightPulse() {
     const uint32_t primask = lockIrq();
     const int64_t count = rightPulseCount;
     rightPulseCount = 0;
@@ -140,10 +167,22 @@ int64_t Encoder::getRight() {
     return count * RIGHT_ENCODER_SIGN;
 }
 
+float Encoder::getLeft(const uint32_t sampleMs) {
+    return calculateSpeedPps(getLeftPulse(), sampleMs, leftSpeedFilterReady, leftPulseFiltered);
+}
+
+float Encoder::getRight(const uint32_t sampleMs) {
+    return calculateSpeedPps(getRightPulse(), sampleMs, rightSpeedFilterReady, rightPulseFiltered);
+}
+
 void Encoder::reset() {
     const uint32_t primask = lockIrq();
     leftPulseCount = 0;
     rightPulseCount = 0;
+    leftSpeedFilterReady = false;
+    rightSpeedFilterReady = false;
+    leftPulseFiltered = 0.0f;
+    rightPulseFiltered = 0.0f;
     unlockIrq(primask);
 }
 
@@ -199,6 +238,13 @@ extern "C" void GROUP1_IRQHandler(void) {
     const uint32_t gpioAInterrupts = DL_GPIO_getEnabledInterruptStatus(GPIOA, 0xFFFFFFFFU);
 
     if (ENCODER_USE_GPIO_INTERRUPT) {
+        if ((gpioAInterrupts & Encoder_LeftA_PIN) != 0U) {
+            addLeftPulse(decodeARisingStep(readLeftB()));
+        }
+        if ((gpioAInterrupts & Encoder_RightA_PIN) != 0U) {
+            addRightPulse(decodeARisingStep(readRightB()));
+        }
+    } else if (gpioAInterrupts != 0U) {
         Encoder::poll();
     }
 

@@ -8,6 +8,8 @@
 #include "../../include/user/TuningConfig.h"
 
 namespace {
+constexpr uint32_t SPEED_SAMPLE_PERIOD_MS = 20U;
+
 float absFloat(const float value) {
     return value >= 0.0f ? value : -value;
 }
@@ -93,8 +95,8 @@ float MotorControl::anglePidByError(const float error) {
 }
 
 void MotorControl::moveByTargetSpeed(const float leftTargetSpeed, const float rightTargetSpeed) {
-    const int64_t leftActualSpeed = Encoder::getLeft();
-    const int64_t rightActualSpeed = Encoder::getRight();
+    const float leftActualSpeed = Encoder::getLeft(SPEED_SAMPLE_PERIOD_MS);
+    const float rightActualSpeed = Encoder::getRight(SPEED_SAMPLE_PERIOD_MS);
 
     PID_caculate(&EncoderLPid, leftActualSpeed, leftTargetSpeed);
     PID_caculate(&EncoderRPid, rightActualSpeed, rightTargetSpeed);

@@ -16,7 +16,7 @@ public:
     static void inject();
 
     // 仅依靠左右编码器速度 PID 直线行驶。
-    // speed 是左右轮共同目标速度，单位是“一个控制周期内的目标编码器脉冲数”。
+    // speed 是左右轮共同目标速度，单位：脉冲/秒 pps。
     static void straightByEncoder(float speed);
 
     // 循迹行驶。Tracker 先算出 diff，再形成左右轮目标速度：left=baseSpeed+diff，right=baseSpeed-diff。
@@ -25,7 +25,7 @@ public:
     // 原地转到指定 yaw 角。targetAngle 单位：度。到达角度误差阈值后停车并返回 true。
     static bool turnToAngle(float targetAngle);
 
-    // 指定角度直线行驶。speed 是基础目标速度，targetAngle 是希望保持的 yaw 角，单位：度。
+    // 指定角度直线行驶。speed 是基础目标速度，单位：脉冲/秒 pps；targetAngle 是希望保持的 yaw 角，单位：度。
     static void straightWithAngle(float speed, float targetAngle);
 
     // 停车并复位速度 PID、角度 PID、循迹 PID 和本周期编码器脉冲。
@@ -35,7 +35,7 @@ private:
     // 角度 PID 内部函数：输入已经处理过跨 180/-180 的 yaw 误差，输出左右轮速度差。
     static float anglePidByError(float error);
 
-    // 底层速度闭环入口：给左右轮目标速度，内部读取编码器并计算 PWM。
+    // 底层速度闭环入口：给左右轮目标速度 pps，内部读取编码器实际速度并计算 PWM。
     static void moveByTargetSpeed(float leftTargetSpeed, float rightTargetSpeed);
 };
 

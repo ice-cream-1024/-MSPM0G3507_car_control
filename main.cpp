@@ -208,29 +208,29 @@ static void createApplicationTasks() {
 
     Motor::stop();
 
+    constexpr uint8_t SPEED_SAMPLE_PERIOD_MS = 20U;
+
     uint8_t speedDivider = 0;
 
     while (true) {
-        // 1ms 高频采样编码器，减少 AB 状态漏采。
-        Encoder::poll();
-
+        // 编码器已改为 GPIO 中断计数，这里只保留 1ms 控制任务节拍。
         ++speedDivider;
-        if (speedDivider >= 10U) {
+        if (speedDivider >= SPEED_SAMPLE_PERIOD_MS) {
             speedDivider = 0;
 
             // joystick 包格式：[joystick,数1,左PWM,数3,右PWM]
             // 当前分支只测试“给 PWM 后编码器速度是多少”，不做速度 PID 闭环。
             const float leftPwm = Tuning::bluetoothJoystickSpeed;
             const float rightPwm = Tuning::bluetoothJoystickRv;
-            const int64_t leftSpeed = Encoder::getLeft();
-            const int64_t rightSpeed = Encoder::getRight();
+            const float leftSpeedPps = Encoder::getLeft(SPEED_SAMPLE_PERIOD_MS);
+            const float rightSpeedPps = Encoder::getRight(SPEED_SAMPLE_PERIOD_MS);
 
             Motor::move(leftPwm, rightPwm);
 
             Tuning::speedTestLeftPwm = leftPwm;
-            Tuning::speedTestLeftSpeed = static_cast<float>(leftSpeed);
+            Tuning::speedTestLeftSpeed = leftSpeedPps;
             Tuning::speedTestRightPwm = rightPwm;
-            Tuning::speedTestRightSpeed = static_cast<float>(rightSpeed);
+            Tuning::speedTestRightSpeed = rightSpeedPps;
         }
 
         vTaskDelay(pdMS_TO_TICKS(1));
@@ -245,8 +245,6 @@ static void createApplicationTasks() {
     char text[48];
 
     while (true) {
-        Encoder::poll();
-
 #if ENABLE_ENCODER_BT_REPORT
         const int64_t left = Encoder::getLeftTotal();
         const int64_t right = Encoder::getRightTotal();

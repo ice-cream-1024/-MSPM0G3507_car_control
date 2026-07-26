@@ -19,8 +19,8 @@ void Motor::move(const double leftPwm, const double rightPwm) {
 }
 
 void Motor::stop() {
-    DL_TimerA_setCaptureCompareValue(Motor_INST, MOTOR_PWM_MAX, GPIO_Motor_C0_IDX);
-    DL_TimerA_setCaptureCompareValue(Motor_INST, MOTOR_PWM_MAX, GPIO_Motor_C1_IDX);
+    DL_TimerA_setCaptureCompareValue(Motor_INST, 0U, GPIO_Motor_C0_IDX);
+    DL_TimerA_setCaptureCompareValue(Motor_INST, 0U, GPIO_Motor_C1_IDX);
 
     DL_GPIO_clearPins(MotorDirection_AIN1_PORT, MotorDirection_AIN1_PIN);
     DL_GPIO_clearPins(MotorDirection_AIN2_PORT, MotorDirection_AIN2_PIN);
@@ -31,7 +31,7 @@ void Motor::stop() {
 void Motor::setLeft(const double pwm) {
     const double hardwarePwm = pwm * LEFT_MOTOR_DIRECTION_SIGN;
     const uint16_t duty = limitDuty(hardwarePwm);
-    DL_TimerA_setCaptureCompareValue(Motor_INST, MOTOR_PWM_MAX - duty, GPIO_Motor_C0_IDX);
+    DL_TimerA_setCaptureCompareValue(Motor_INST, duty, GPIO_Motor_C0_IDX);
 
     if (hardwarePwm > 0.0) {
         DL_GPIO_setPins(MotorDirection_AIN1_PORT, MotorDirection_AIN1_PIN);
@@ -48,7 +48,7 @@ void Motor::setLeft(const double pwm) {
 void Motor::setRight(const double pwm) {
     const double hardwarePwm = pwm * RIGHT_MOTOR_DIRECTION_SIGN;
     const uint16_t duty = limitDuty(hardwarePwm);
-    DL_TimerA_setCaptureCompareValue(Motor_INST, MOTOR_PWM_MAX - duty, GPIO_Motor_C1_IDX);
+    DL_TimerA_setCaptureCompareValue(Motor_INST, duty, GPIO_Motor_C1_IDX);
 
     if (hardwarePwm > 0.0) {
         DL_GPIO_setPins(MotorDirection_BIN1_PORT, MotorDirection_BIN1_PIN);
