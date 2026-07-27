@@ -13,7 +13,6 @@
 #include <include/user/Motor.h>
 #include <include/user/MotorControl.h>
 #include <include/user/Oled.h>
-#include <include/user/Pid.h>
 #include <include/user/Tracker.h>
 #include <include/user/TuningConfig.h>
 #include <include/user/TypeCUart.h>
@@ -27,7 +26,6 @@
 #define ENABLE_KEY_TASK          1
 #define ENABLE_OLED_TASK         0
 #define ENABLE_ULTRASONIC_TASK   0
-#define ENABLE_CONTROL_TASK      1
 #define ENABLE_ENCODER_BT_TASK   0
 #define ENABLE_ENCODER_BT_REPORT 0
 #define ENABLE_IMU_INIT          0
@@ -41,7 +39,6 @@
 [[noreturn]] void vKeyTask(void *pvParameters);
 [[noreturn]] void vOledTask(void *pvParameters);
 [[noreturn]] void vUltrasonicTask(void *pvParameters);
-[[noreturn]] void vControlTask(void *pvParameters);
 [[noreturn]] void vEncoderBluetoothTask(void *pvParameters);
 
 static void initUserModules() {
@@ -89,10 +86,6 @@ static void createApplicationTasks() {
     xTaskCreate(vUltrasonicTask, "UltrasonicTask", 160, nullptr, 1, nullptr);
 #endif
 
-#if ENABLE_CONTROL_TASK
-    xTaskCreate(vControlTask, "ControlTask", 192, nullptr, 3, nullptr);
-#endif
-
 #if ENABLE_ENCODER_BT_TASK
     xTaskCreate(vEncoderBluetoothTask, "EncBtTask", 192, nullptr, 3, nullptr);
 #endif
@@ -135,15 +128,14 @@ static void createApplicationTasks() {
     (void) pvParameters;
 
     while (true) {
-        const float values[6] = {
-            Tuning::speedPlotLeftTarget,
-            Tuning::speedPlotLeftActual,
-            Tuning::speedPlotLeftPwm,
-            Tuning::speedPlotRightTarget,
-            Tuning::speedPlotRightActual,
-            Tuning::speedPlotRightPwm,
+        // 测试摇杆原始解析结果：[plot,数据1,数据2,数据3,数据4]。
+        const float values[4] = {
+            Tuning::bluetoothJoystickDiff,
+            Tuning::bluetoothJoystickSpeed,
+            Tuning::bluetoothJoystickRh,
+            Tuning::bluetoothJoystickRv,
         };
-        Bluetooth::sendPlot(values, 6);
+        Bluetooth::sendPlot(values, 4);
         vTaskDelay(pdMS_TO_TICKS(100));
     }
 }
@@ -205,36 +197,6 @@ static void createApplicationTasks() {
         vTaskDelay(pdMS_TO_TICKS(100));
     }
 }
-
-[[noreturn]] void vControlTask(void *pvParameters) {
-    (void) pvParameters;
-
-    Motor::stop();
-
-    uint8_t controlDivider = 0;
-    uint8_t plotDivider = 0;
-
-    while (true) {
-        // 编码器已改为 GPIO 中断计数，这里只保留 1ms 控制任务节拍。
-        ++controlDivider;
-        if (controlDivider >= 20U) {
-            controlDivider = 0;
-
-            EncoderLPid.Kp = 45.0;
-            EncoderLPid.Ki = 1.95;
-            EncoderRPid.Kp = 45.0;
-            EncoderRPid.Ki = 1.90;
-
-            // joystick 包格式：[joystick,数1,数2,数3,数4]，数1为 diff，数2为 speed。
-            // 内部换算为：左目标速度=speed+diff，右目标速度=speed-diff。
-            MotorControl::speedClosedLoopBySpeedDiff(Tuning::bluetoothJoystickSpeed,
-                                              Tuning::bluetoothJoystickDiff);
-        }
-
-        vTaskDelay(pdMS_TO_TICKS(1));
-    }
-}
-/***************** ??? ******************/
 
 [[noreturn]] void vEncoderBluetoothTask(void *pvParameters) {
     (void) pvParameters;
