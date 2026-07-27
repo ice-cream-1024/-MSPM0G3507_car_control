@@ -135,13 +135,15 @@ static void createApplicationTasks() {
     (void) pvParameters;
 
     while (true) {
-        const float values[4] = {
+        const float values[6] = {
             Tuning::speedPlotLeftTarget,
             Tuning::speedPlotLeftActual,
+            Tuning::speedPlotLeftPwm,
             Tuning::speedPlotRightTarget,
             Tuning::speedPlotRightActual,
+            Tuning::speedPlotRightPwm,
         };
-        Bluetooth::sendPlot(values, 4);
+        Bluetooth::sendPlot(values, 6);
         vTaskDelay(pdMS_TO_TICKS(100));
     }
 }
@@ -213,11 +215,9 @@ static void createApplicationTasks() {
     uint8_t plotDivider = 0;
 
     while (true) {
-        // 1ms 高频采样编码器，减少 AB 状态漏采。
-        Encoder::poll();
-
+        // 编码器已改为 GPIO 中断计数，这里只保留 1ms 控制任务节拍。
         ++controlDivider;
-        if (controlDivider >= 10U) {
+        if (controlDivider >= 20U) {
             controlDivider = 0;
 
             // slider1/2/3 -> 左轮速度 PID 的 Kp/Ki/Kd。
@@ -249,8 +249,6 @@ static void createApplicationTasks() {
     char text[48];
 
     while (true) {
-        Encoder::poll();
-
 #if ENABLE_ENCODER_BT_REPORT
         const int64_t left = Encoder::getLeftTotal();
         const int64_t right = Encoder::getRightTotal();

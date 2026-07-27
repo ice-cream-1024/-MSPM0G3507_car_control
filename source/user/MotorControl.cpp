@@ -8,8 +8,47 @@
 #include "../../include/user/TuningConfig.h"
 
 namespace {
+constexpr uint32_t SPEED_SAMPLE_PERIOD_MS = 20U;
+constexpr double SPEED_PID_INTEGRAL_ENABLE_ERROR = 100.0;
+constexpr double SPEED_PID_OUTPUT_LIMIT = 9000.0;
+
 float absFloat(const float value) {
     return value >= 0.0f ? value : -value;
+}
+double limitDouble(const double value, const double minValue, const double maxValue) {
+    if (value < minValue) {
+        return minValue;
+    }
+    if (value > maxValue) {
+        return maxValue;
+    }
+    return value;
+}
+
+void calculateSpeedPid(tPid *pid, const double actualSpeed, const double targetSpeed) {
+    if (pid == nullptr) {
+        return;
+    }
+
+    pid->actual_val = actualSpeed;
+    pid->target_val = targetSpeed;
+    pid->err = pid->target_val - pid->actual_val;
+
+    if (absFloat(static_cast<float>(pid->err)) <= SPEED_PID_INTEGRAL_ENABLE_ERROR) {
+        pid->err_sum += pid->err;
+    } else {
+        pid->err_sum = 0.0;
+    }
+
+    if (pid->Ki <= 0.0) {
+        pid->err_sum = 0.0;
+    }
+
+    pid->output = pid->Kp * pid->err
+                + pid->Ki * pid->err_sum
+                + pid->Kd * (pid->err - pid->err_last);
+    pid->output = limitDouble(pid->output, -SPEED_PID_OUTPUT_LIMIT, SPEED_PID_OUTPUT_LIMIT);
+    pid->err_last = pid->err;
 }
 } // namespace
 
@@ -101,18 +140,20 @@ void MotorControl::moveByTargetSpeed(const float leftTargetSpeed, const float ri
 }
 
 void MotorControl::speedClosedLoopCore(const float leftTargetSpeed, const float rightTargetSpeed) {
-    const int64_t leftActualSpeed = Encoder::getLeft();
-    const int64_t rightActualSpeed = Encoder::getRight();
+    const float leftActualSpeed = Encoder::getLeft(SPEED_SAMPLE_PERIOD_MS);
+    const float rightActualSpeed = Encoder::getRight(SPEED_SAMPLE_PERIOD_MS);
 
-    PID_caculate(&EncoderLPid, leftActualSpeed, leftTargetSpeed);
-    PID_caculate(&EncoderRPid, rightActualSpeed, rightTargetSpeed);
+    calculateSpeedPid(&EncoderLPid, leftActualSpeed, leftTargetSpeed);
+    calculateSpeedPid(&EncoderRPid, rightActualSpeed, rightTargetSpeed);
 
     Motor::move(EncoderLPid.output, EncoderRPid.output);
 
     Tuning::speedPlotLeftTarget = leftTargetSpeed;
-    Tuning::speedPlotLeftActual = static_cast<float>(leftActualSpeed);
+    Tuning::speedPlotLeftActual = leftActualSpeed;
+    Tuning::speedPlotLeftPwm = static_cast<float>(EncoderLPid.output);
     Tuning::speedPlotRightTarget = rightTargetSpeed;
-    Tuning::speedPlotRightActual = static_cast<float>(rightActualSpeed);
+    Tuning::speedPlotRightActual = rightActualSpeed;
+    Tuning::speedPlotRightPwm = static_cast<float>(EncoderRPid.output);
 
 }
 

@@ -15,12 +15,12 @@ public:
     // 预留扩展入口，当前为空。
     static void inject();
 
-    // 速度闭环测试入口：leftTargetSpeed/rightTargetSpeed 是左右轮目标速度，单位是“一个控制周期内的编码器脉冲数”。
+    // 速度闭环测试入口：leftTargetSpeed/rightTargetSpeed 是左右轮目标速度，单位：脉冲/秒 pps。
     // 实际速度和目标速度会缓存到 Tuning，低优先级调试任务再统一发送 [plot,左目标,左实际,右目标,右实际]。
     static void speedClosedLoopTest(float leftTargetSpeed, float rightTargetSpeed);
 
     // 仅依靠左右编码器速度 PID 直线行驶。
-    // speed 是左右轮共同目标速度，单位是“一个控制周期内的目标编码器脉冲数”。
+    // speed 是左右轮共同目标速度，单位：脉冲/秒 pps。
     static void straightByEncoder(float speed);
 
     // 循迹行驶。Tracker 先算出 diff，再形成左右轮目标速度：left=baseSpeed+diff，right=baseSpeed-diff。
@@ -29,7 +29,7 @@ public:
     // 原地转到指定 yaw 角。targetAngle 单位：度。到达角度误差阈值后停车并返回 true。
     static bool turnToAngle(float targetAngle);
 
-    // 指定角度直线行驶。speed 是基础目标速度，targetAngle 是希望保持的 yaw 角，单位：度。
+    // 指定角度直线行驶。speed 是基础目标速度，单位：脉冲/秒 pps；targetAngle 是希望保持的 yaw 角，单位：度。
     static void straightWithAngle(float speed, float targetAngle);
 
     // 停车并复位速度 PID、角度 PID、循迹 PID 和本周期编码器脉冲。
@@ -39,7 +39,7 @@ private:
     // 角度 PID 内部函数：输入已经处理过跨 180/-180 的 yaw 误差，输出左右轮速度差。
     static float anglePidByError(float error);
 
-    // 底层速度闭环入口：给左右轮目标速度，内部读取编码器并计算 PWM。
+    // 底层速度闭环入口：给左右轮目标速度 pps，内部读取编码器实际速度并计算 PWM。
     static void moveByTargetSpeed(float leftTargetSpeed, float rightTargetSpeed);
 
     // 速度闭环公共核心：读取编码器实际速度，计算 PWM，并缓存绘图数据。

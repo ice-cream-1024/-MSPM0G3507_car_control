@@ -7,8 +7,8 @@
 
 /*
  * 左右轮编码器模块。
- * 当前使用 FreeRTOS 控制任务周期调用 poll()，按 A/B 四状态变化解码。
- * getLeft()/getRight() 用作速度环的“本周期脉冲数”；Total 接口用于距离/累计脉冲调试。
+ * 当前默认使用 GPIOA 中断计数：左右 A 相上升沿触发，读取 B 相判断方向。
+ * getLeft(sampleMs)/getRight(sampleMs) 返回滤波后的实际速度，单位：脉冲/秒 pps。
  */
 class Encoder : public Base {
 public:
@@ -18,14 +18,20 @@ public:
     // 预留扩展入口，当前为空。
     static void inject();
 
-    // 轮询编码器 A/B 两相信号并更新脉冲计数；建议在控制任务里固定周期调用。
+    // 备用轮询接口：按 A/B 四状态变化解码。当前中断计数模式下控制任务不调用它。
     static void poll();
 
-    // 获取本周期左编码器脉冲数，读取后清零；返回 int64_t，不做限幅。
-    static int64_t getLeft();
+    // 获取左轮滤波后的实际速度，单位：脉冲/秒 pps。sampleMs 必须等于本次调用距离上次调用的周期。
+    static float getLeft(uint32_t sampleMs);
 
-    // 获取本周期右编码器脉冲数，读取后清零；返回 int64_t，不做限幅。
-    static int64_t getRight();
+    // 获取右轮滤波后的实际速度，单位：脉冲/秒 pps。sampleMs 必须等于本次调用距离上次调用的周期。
+    static float getRight(uint32_t sampleMs);
+
+    // 获取本周期左编码器原始脉冲数，读取后清零；只用于调试，不做滤波、不做单位换算。
+    static int64_t getLeftPulse();
+
+    // 获取本周期右编码器原始脉冲数，读取后清零；只用于调试，不做滤波、不做单位换算。
+    static int64_t getRightPulse();
 
     // 清零本周期左右编码器脉冲数，不清零累计脉冲。
     static void reset();

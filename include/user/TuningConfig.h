@@ -95,8 +95,10 @@ inline float bluetoothJoystickRv = 0.0f;
 /* 速度闭环绘图缓存：[plot,左目标,左实际,右目标,右实际] 使用。 */
 inline float speedPlotLeftTarget = 0.0f;
 inline float speedPlotLeftActual = 0.0f;
+inline float speedPlotLeftPwm = 0.0f;
 inline float speedPlotRightTarget = 0.0f;
 inline float speedPlotRightActual = 0.0f;
+inline float speedPlotRightPwm = 0.0f;
 
 } // namespace Tuning
 #endif
