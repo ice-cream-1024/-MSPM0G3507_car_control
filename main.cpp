@@ -135,7 +135,12 @@ static void createApplicationTasks() {
     (void) pvParameters;
 
     while (true) {
-        const float values[6] = {
+        Bluetooth::sendPendingSliderAck();
+
+        const float values[9] = {
+            Tuning::trackerMode,
+            Tuning::trackerError,
+            Tuning::trackerDiff,
             Tuning::speedPlotLeftTarget,
             Tuning::speedPlotLeftActual,
             Tuning::speedPlotLeftPwm,
@@ -143,7 +148,7 @@ static void createApplicationTasks() {
             Tuning::speedPlotRightActual,
             Tuning::speedPlotRightPwm,
         };
-        Bluetooth::sendPlot(values, 6);
+        Bluetooth::sendPlot(values, 9);
         vTaskDelay(pdMS_TO_TICKS(100));
     }
 }
@@ -212,7 +217,9 @@ static void createApplicationTasks() {
     Motor::stop();
 
     uint8_t controlDivider = 0;
-    uint8_t plotDivider = 0;
+    bool trackingMode = false;
+    uint8_t blackSamples = 0;
+    uint8_t whiteSamples = 0;
 
     while (true) {
         // 编码器已改为 GPIO 中断计数，这里只保留 1ms 控制任务节拍。
@@ -225,10 +232,47 @@ static void createApplicationTasks() {
             EncoderRPid.Kp = 45.0;
             EncoderRPid.Ki = 1.90;
 
-            // joystick 包格式：[joystick,数1,数2,数3,数4]，数1为 diff，数2为 speed。
-            // 内部换算为：左目标速度=speed+diff，右目标速度=speed-diff。
-            MotorControl::speedClosedLoopBySpeedDiff(Tuning::bluetoothJoystickSpeed,
-                                              Tuning::bluetoothJoystickDiff);
+            // 滑块 1/2/3 分别调整循迹 PID 的 Kp/Ki/Kd。
+            TurnErrorPid.Kp = Tuning::bluetoothSlider1;
+            TurnErrorPid.Ki = Tuning::bluetoothSlider2;
+            TurnErrorPid.Kd = Tuning::bluetoothSlider3;
+
+            const float speed = Tuning::bluetoothJoystickSpeed;
+            const float remoteDiff = Tuning::bluetoothJoystickDiff;
+            const uint8_t trackRaw = Tracker::readRaw();
+
+            if (trackRaw != 0U) {
+                blackSamples = blackSamples < 2U ? blackSamples + 1U : blackSamples;
+                whiteSamples = 0U;
+            } else {
+                blackSamples = 0U;
+                whiteSamples = whiteSamples < 5U ? whiteSamples + 1U : whiteSamples;
+            }
+
+            if (!trackingMode && blackSamples >= 2U) {
+                trackingMode = true;
+            }
+            if (trackingMode && whiteSamples >= 5U) {
+                trackingMode = false;
+            }
+
+            if (speed == 0.0f) {
+                trackingMode = false;
+                blackSamples = 0U;
+                whiteSamples = 0U;
+                Tuning::trackerMode = 0.0f;
+                Tuning::trackerError = 0.0f;
+                Tuning::trackerDiff = 0.0f;
+                MotorControl::stop();
+            } else if (trackingMode) {
+                Tuning::trackerMode = 1.0f;
+                MotorControl::lineTrack(speed);
+            } else {
+                Tuning::trackerMode = 0.0f;
+                Tuning::trackerError = 0.0f;
+                Tuning::trackerDiff = 0.0f;
+                MotorControl::speedClosedLoopBySpeedDiff(speed, remoteDiff);
+            }
         }
 
         vTaskDelay(pdMS_TO_TICKS(1));

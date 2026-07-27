@@ -193,7 +193,10 @@ float Tracker::getError() {
 float Tracker::getDiff() {
     const float error = getError();
     PID_caculate(&TurnErrorPid, error, 0.0);
-    return static_cast<float>(TurnErrorPid.output);
+    const float diff = static_cast<float>(TurnErrorPid.output);
+    Tuning::trackerError = error;
+    Tuning::trackerDiff = diff;
+    return diff;
 }
 
 void Tracker::reset() {

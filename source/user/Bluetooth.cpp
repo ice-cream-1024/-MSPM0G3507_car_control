@@ -1,14 +1,20 @@
 #include "Bluetooth.h"
 #include "TuningConfig.h"
 
+#include <FreeRTOS.h>
+#include <task.h>
 #include <cstdio>
 #include <cstdlib>
+#include <cmath>
 #include <cstring>
 
 namespace {
 char rxBuffer[BLUETOOTH_RX_BUFFER_SIZE];
 uint16_t rxIndex = 0;
 bool receiving = false;
+char pendingSliderValue[24] = {};
+uint8_t pendingSliderIndex = 0;
+volatile bool pendingSliderAck = false;
 
 char *trim(char *text)
 {
@@ -79,6 +85,28 @@ void sendFixed2(float value)
     std::snprintf(buffer, sizeof(buffer), "%ld.%02ld", static_cast<long>(integer), static_cast<long>(fraction));
     Bluetooth::send(buffer);
 }
+bool parseFloatStrict(const char *text, float &value)
+{
+    if (text == nullptr || *text == '\0') {
+        return false;
+    }
+
+    char *end = nullptr;
+    const float parsed = std::strtof(text, &end);
+    if (end == text) {
+        return false;
+    }
+
+    while (*end == ' ' || *end == '\t' || *end == '\r' || *end == '\n') {
+        ++end;
+    }
+    if (*end != '\0' || !std::isfinite(parsed)) {
+        return false;
+    }
+
+    value = parsed;
+    return true;
+}
 }
 
 void Bluetooth::init()
@@ -94,6 +122,29 @@ void Bluetooth::init()
 
 void Bluetooth::inject()
 {
+}
+
+void Bluetooth::sendPendingSliderAck()
+{
+    char value[sizeof(pendingSliderValue)] = {};
+    uint8_t index = 0;
+    bool hasPendingAck = false;
+
+    taskENTER_CRITICAL();
+    if (pendingSliderAck) {
+        hasPendingAck = true;
+        index = pendingSliderIndex;
+        std::strncpy(value, pendingSliderValue, sizeof(value) - 1U);
+        value[sizeof(value) - 1U] = '\0';
+        pendingSliderAck = false;
+    }
+    taskEXIT_CRITICAL();
+
+    if (hasPendingAck) {
+        char ack[40];
+        std::snprintf(ack, sizeof(ack), "S%u:%s", static_cast<unsigned>(index), value);
+        sendLine(ack);
+    }
 }
 
 void Bluetooth::send(const char *str)
@@ -210,14 +261,20 @@ void Bluetooth::processPacket(char *packet)
     } else if (std::strcmp(tag, "slider") == 0) {
         char *name = trim(std::strtok(nullptr, ","));
         char *value = trim(std::strtok(nullptr, ","));
+        float sliderValue = 0.0f;
 
-        if (isSliderIndexValid(name) && value) {
+        if (isSliderIndexValid(name) && parseFloatStrict(value, sliderValue)) {
             const uint8_t index = static_cast<uint8_t>(name[0] - '0');
-            saveSliderValue(index, static_cast<float>(std::atof(value)));
+            saveSliderValue(index, sliderValue);
 
-            char ack[40];
-            std::snprintf(ack, sizeof(ack), "S%s:%s", name, value);
-            sendLine(ack);
+            char sliderText[sizeof(pendingSliderValue)];
+            std::snprintf(sliderText, sizeof(sliderText), "%s", value);
+            taskENTER_CRITICAL();
+            pendingSliderIndex = index;
+            std::strncpy(pendingSliderValue, sliderText, sizeof(pendingSliderValue) - 1U);
+            pendingSliderValue[sizeof(pendingSliderValue) - 1U] = '\0';
+            pendingSliderAck = true;
+            taskEXIT_CRITICAL();
         }
     } else if (std::strcmp(tag, "joystick") == 0) {
         char *lhText = trim(std::strtok(nullptr, ","));
@@ -225,13 +282,23 @@ void Bluetooth::processPacket(char *packet)
         char *rhText = trim(std::strtok(nullptr, ","));
         char *rvText = trim(std::strtok(nullptr, ","));
 
-        if (lhText && lvText && rhText && rvText) {
-            Tuning::bluetoothJoystickDiff = static_cast<float>(std::atof(lhText));
-            Tuning::bluetoothJoystickSpeed = static_cast<float>(std::atof(lvText));
-            Tuning::bluetoothJoystickRh = static_cast<float>(std::atof(rhText));
-            Tuning::bluetoothJoystickRv = static_cast<float>(std::atof(rvText));
+        char *extraText = trim(std::strtok(nullptr, ","));
+        float lh = 0.0f;
+        float lv = 0.0f;
+        float rh = 0.0f;
+        float rv = 0.0f;
 
-            // joystick 数据频率高，速度闭环测试时不回传，避免阻塞蓝牙发送通道。
+        if (extraText == nullptr &&
+            parseFloatStrict(lhText, lh) &&
+            parseFloatStrict(lvText, lv) &&
+            parseFloatStrict(rhText, rh) &&
+            parseFloatStrict(rvText, rv)) {
+            Tuning::bluetoothJoystickDiff = lh;
+            Tuning::bluetoothJoystickSpeed = lv;
+            Tuning::bluetoothJoystickRh = rh;
+            Tuning::bluetoothJoystickRv = rv;
+
+            // 只有四个字段完整且为合法数字时，才更新摇杆数据。
         }
     }
 }

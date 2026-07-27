@@ -54,13 +54,13 @@
 namespace Tuning {
 
 /* 来自蓝牙包 [slider,1,数值]：只保存数值本身。 */
-inline float bluetoothSlider1 = 0.0f;
+inline float bluetoothSlider1 = TRACKER_PID_KP;
 
 /* 来自蓝牙包 [slider,2,数值]：只保存数值本身。 */
-inline float bluetoothSlider2 = 0.0f;
+inline float bluetoothSlider2 = TRACKER_PID_KI;
 
 /* 来自蓝牙包 [slider,3,数值]：只保存数值本身。 */
-inline float bluetoothSlider3 = 0.0f;
+inline float bluetoothSlider3 = TRACKER_PID_KD;
 
 /* 来自蓝牙包 [slider,4,数值]：只保存数值本身。 */
 inline float bluetoothSlider4 = 0.0f;
@@ -99,6 +99,11 @@ inline float speedPlotLeftPwm = 0.0f;
 inline float speedPlotRightTarget = 0.0f;
 inline float speedPlotRightActual = 0.0f;
 inline float speedPlotRightPwm = 0.0f;
+
+/* 遥控/循迹混合控制绘图缓存：模式、循迹误差、循迹差速。 */
+inline float trackerMode = 0.0f;
+inline float trackerError = 0.0f;
+inline float trackerDiff = 0.0f;
 
 } // namespace Tuning
 #endif
