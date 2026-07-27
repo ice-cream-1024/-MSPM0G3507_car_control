@@ -220,15 +220,10 @@ static void createApplicationTasks() {
         if (controlDivider >= 20U) {
             controlDivider = 0;
 
-            // slider1/2/3 -> 左轮速度 PID 的 Kp/Ki/Kd。
-            EncoderLPid.Kp = Tuning::bluetoothSlider1;
-            EncoderLPid.Ki = Tuning::bluetoothSlider2;
-            EncoderLPid.Kd = Tuning::bluetoothSlider3;
-
-            // slider4/5/6 -> 右轮速度 PID 的 Kp/Ki/Kd。
-            EncoderRPid.Kp = Tuning::bluetoothSlider4;
-            EncoderRPid.Ki = Tuning::bluetoothSlider5;
-            EncoderRPid.Kd = Tuning::bluetoothSlider6;
+            EncoderLPid.Kp = 45.0;
+            EncoderLPid.Ki = 1.95;
+            EncoderRPid.Kp = 45.0;
+            EncoderRPid.Ki = 1.90;
 
             // joystick 包格式：[joystick,数1,左目标速度,数3,右目标速度]
             // 数2作为左轮目标速度，数4作为右轮目标速度。
