@@ -19,6 +19,10 @@ public:
     // 实际速度和目标速度会缓存到 Tuning，低优先级调试任务再统一发送 [plot,左目标,左实际,右目标,右实际]。
     static void speedClosedLoopTest(float leftTargetSpeed, float rightTargetSpeed);
 
+    // 速度闭环接口：speed 是基础目标速度，diff 是左右轮目标速度差，单位均为脉冲/秒 pps。
+    // 内部换算为 left=speed+diff、right=speed-diff，再分别进入左右速度 PID。
+    static void speedClosedLoopBySpeedDiff(float speed, float diff);
+
     // 仅依靠左右编码器速度 PID 直线行驶。
     // speed 是左右轮共同目标速度，单位：脉冲/秒 pps。
     static void straightByEncoder(float speed);

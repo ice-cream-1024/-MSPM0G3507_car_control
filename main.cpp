@@ -225,10 +225,10 @@ static void createApplicationTasks() {
             EncoderRPid.Kp = 45.0;
             EncoderRPid.Ki = 1.90;
 
-            // joystick 包格式：[joystick,数1,左目标速度,数3,右目标速度]
-            // 数2作为左轮目标速度，数4作为右轮目标速度。
-            MotorControl::speedClosedLoopTest(Tuning::bluetoothJoystickSpeed,
-                                              Tuning::bluetoothJoystickRv);
+            // joystick 包格式：[joystick,数1,数2,数3,数4]，数1为 diff，数2为 speed。
+            // 内部换算为：左目标速度=speed+diff，右目标速度=speed-diff。
+            MotorControl::speedClosedLoopBySpeedDiff(Tuning::bluetoothJoystickSpeed,
+                                              Tuning::bluetoothJoystickDiff);
         }
 
         vTaskDelay(pdMS_TO_TICKS(1));

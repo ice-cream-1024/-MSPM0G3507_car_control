@@ -65,6 +65,12 @@ void MotorControl::speedClosedLoopTest(const float leftTargetSpeed, const float 
     speedClosedLoopCore(leftTargetSpeed, rightTargetSpeed);
 }
 
+void MotorControl::speedClosedLoopBySpeedDiff(const float speed, const float diff) {
+    const float leftTargetSpeed = speed + diff;
+    const float rightTargetSpeed = speed - diff;
+    speedClosedLoopCore(leftTargetSpeed, rightTargetSpeed);
+}
+
 void MotorControl::straightByEncoder(const float speed) {
     moveByTargetSpeed(speed, speed);
 }
