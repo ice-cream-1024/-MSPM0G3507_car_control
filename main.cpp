@@ -135,9 +135,9 @@ static void createApplicationTasks() {
 
     while (true) {
         const float values[4] = {
-            Tuning::speedTestLeftPwm,
-            Tuning::speedTestLeftSpeed,
             Tuning::speedTestRightPwm,
+            Tuning::speedTestRightPulse,
+            Tuning::speedTestRightFilteredPulse,
             Tuning::speedTestRightSpeed,
         };
         Bluetooth::sendPlot(values, 4);
@@ -222,14 +222,24 @@ static void createApplicationTasks() {
             // 当前分支只测试“给 PWM 后编码器速度是多少”，不做速度 PID 闭环。
             const float leftPwm = Tuning::bluetoothJoystickSpeed;
             const float rightPwm = Tuning::bluetoothJoystickRv;
-            const float leftSpeedPps = Encoder::getLeft(SPEED_SAMPLE_PERIOD_MS);
-            const float rightSpeedPps = Encoder::getRight(SPEED_SAMPLE_PERIOD_MS);
+            int64_t leftPulse = 0;
+            int64_t rightPulse = 0;
+            float rightFilteredPulse = 0.0f;
+            float leftSpeedPps = 0.0f;
+            float rightSpeedPps = 0.0f;
+            Encoder::sampleSpeed(SPEED_SAMPLE_PERIOD_MS,
+                                 rightPwm < 0.0f,
+                                 leftPulse, rightPulse, rightFilteredPulse,
+                                 leftSpeedPps, rightSpeedPps);
 
             Motor::move(leftPwm, rightPwm);
 
             Tuning::speedTestLeftPwm = leftPwm;
+            Tuning::speedTestLeftPulse = static_cast<float>(leftPulse);
             Tuning::speedTestLeftSpeed = leftSpeedPps;
             Tuning::speedTestRightPwm = rightPwm;
+            Tuning::speedTestRightPulse = static_cast<float>(rightPulse);
+            Tuning::speedTestRightFilteredPulse = static_cast<float>(rightFilteredPulse);
             Tuning::speedTestRightSpeed = rightSpeedPps;
         }
 
