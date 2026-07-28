@@ -36,6 +36,9 @@ extern tPid TurnErrorPid;
 // yaw 角度 PID：角度误差 -> 左右轮目标速度差。
 extern tPid jiaoduPid;
 
+// 固定角度直行 yaw PID：角度误差 -> 左右轮目标速度差。
+extern tPid straightJiaoduPid;
+
 // 按 TuningConfig.h 中的宏初始化所有 PID 参数，并清零 PID 状态。
 void Pid_Init(void);
 

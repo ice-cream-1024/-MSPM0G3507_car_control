@@ -2,6 +2,7 @@
 #define MOTOR_CONTROL_H
 
 #include "Base.h"
+#include "Pid.h"
 
 /*
  * 小车运动控制模块。
@@ -41,7 +42,7 @@ public:
 
 private:
     // 角度 PID 内部函数：输入已经处理过跨 180/-180 的 yaw 误差，输出左右轮速度差。
-    static float anglePidByError(float error);
+    static float anglePidByError(tPid *pid, float error);
 
     // 底层速度闭环入口：给左右轮目标速度 pps，内部读取编码器实际速度并计算 PWM。
     static void moveByTargetSpeed(float leftTargetSpeed, float rightTargetSpeed);

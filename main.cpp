@@ -164,18 +164,17 @@ static void createApplicationTasks() {
     while (true) {
         Bluetooth::sendPendingSliderAck();
 
-        const float values[9] = {
-            Tuning::trackerMode,
-            Tuning::trackerError,
-            Tuning::trackerDiff,
+        const float targetAngle = Tuning::bluetoothSlider8;
+        const float currentAngle = Imu::yaw();
+        const float values[6] = {
+            targetAngle,
+            currentAngle,
+            Imu::getYawError(targetAngle),
+            static_cast<float>(jiaoduPid.output),
             Tuning::speedPlotLeftTarget,
-            Tuning::speedPlotLeftActual,
-            Tuning::speedPlotLeftPwm,
             Tuning::speedPlotRightTarget,
-            Tuning::speedPlotRightActual,
-            Tuning::speedPlotRightPwm,
         };
-        Bluetooth::sendPlot(values, 9);
+        Bluetooth::sendPlot(values, 6);
         vTaskDelay(pdMS_TO_TICKS(100));
     }
 }
@@ -244,57 +243,19 @@ static void createApplicationTasks() {
     Motor::stop();
 
     uint8_t controlDivider = 0;
-    bool trackingMode = false;
-    uint8_t blackSamples = 0;
-    uint8_t whiteSamples = 0;
-
     while (true) {
-        // 编码器已改为 GPIO 中断计数，这里只保留 1ms 控制任务节拍。
+        // 编码器已改为 GPIO 中断计数，函数1角度控制每20ms运行一次。
         ++controlDivider;
         if (controlDivider >= 20U) {
             controlDivider = 0;
 
-            // 滑块 1/2/3 分别调整循迹 PID 的 Kp/Ki/Kd。
-            TurnErrorPid.Kp = Tuning::bluetoothSlider1;
-            TurnErrorPid.Ki = Tuning::bluetoothSlider2;
-            TurnErrorPid.Kd = Tuning::bluetoothSlider3;
+            // 当前只调试函数1：滑块1/2/3对应原地转角度PID。
+            jiaoduPid.Kp = Tuning::bluetoothSlider1;
+            jiaoduPid.Ki = Tuning::bluetoothSlider2;
+            jiaoduPid.Kd = Tuning::bluetoothSlider3;
 
-            const float speed = Tuning::bluetoothSlider4;
-            const float remoteDiff = Tuning::bluetoothSlider5;
-            const uint8_t trackRaw = Tracker::readRaw();
-
-            if (trackRaw != 0U) {
-                blackSamples = blackSamples < 2U ? blackSamples + 1U : blackSamples;
-                whiteSamples = 0U;
-            } else {
-                blackSamples = 0U;
-                whiteSamples = whiteSamples < 5U ? whiteSamples + 1U : whiteSamples;
-            }
-
-            if (!trackingMode && blackSamples >= 2U) {
-                trackingMode = true;
-            }
-            if (trackingMode && whiteSamples >= 5U) {
-                trackingMode = false;
-            }
-
-            if (speed == 0.0f) {
-                trackingMode = false;
-                blackSamples = 0U;
-                whiteSamples = 0U;
-                Tuning::trackerMode = 0.0f;
-                Tuning::trackerError = 0.0f;
-                Tuning::trackerDiff = 0.0f;
-                MotorControl::stop();
-            } else if (trackingMode) {
-                Tuning::trackerMode = 1.0f;
-                MotorControl::lineTrack(speed);
-            } else {
-                Tuning::trackerMode = 0.0f;
-                Tuning::trackerError = 0.0f;
-                Tuning::trackerDiff = 0.0f;
-                MotorControl::speedClosedLoopBySpeedDiff(speed, remoteDiff);
-            }
+            // 函数1：原地转到滑块8指定的目标Yaw角度。
+            MotorControl::turnToAngle(Tuning::bluetoothSlider8);
         }
 
         vTaskDelay(pdMS_TO_TICKS(1));

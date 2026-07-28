@@ -124,7 +124,7 @@ bool MotorControl::turnToAngle(const float targetAngle) {
         return true;
     }
 
-    const float turnSpeed = anglePidByError(error);
+    const float turnSpeed = anglePidByError(&jiaoduPid, error);
     moveByTargetSpeed(-turnSpeed, turnSpeed);
 
     return false;
@@ -137,7 +137,7 @@ void MotorControl::straightWithAngle(const float speed, const float targetAngle)
     }
 
     const float error = Imu::getYawError(targetAngle);
-    const float angleDiff = anglePidByError(error);
+    const float angleDiff = anglePidByError(&straightJiaoduPid, error);
 
     const float leftTargetSpeed = speed - angleDiff;
     const float rightTargetSpeed = speed + angleDiff;
@@ -149,23 +149,28 @@ void MotorControl::stop() {
     PID_Reset(&EncoderLPid);
     PID_Reset(&EncoderRPid);
     PID_Reset(&jiaoduPid);
+    PID_Reset(&straightJiaoduPid);
     Tracker::reset();
     Encoder::reset();
     Motor::stop();
 }
 
-float MotorControl::anglePidByError(const float error) {
-    jiaoduPid.actual_val = 0.0;
-    jiaoduPid.target_val = error;
-    jiaoduPid.err = error;
-    jiaoduPid.err_sum += error;
-    jiaoduPid.output = jiaoduPid.Kp * jiaoduPid.err
-                     + jiaoduPid.Ki * jiaoduPid.err_sum
-                     + jiaoduPid.Kd * (jiaoduPid.err - jiaoduPid.err_last);
-    jiaoduPid.err_last = jiaoduPid.err;
+float MotorControl::anglePidByError(tPid *pid, const float error) {
+    if (pid == nullptr) {
+        return 0.0f;
+    }
 
-    jiaoduPid.output = jiaoduPid.output * ANGLE_CONTROL_SIGN;
-    return static_cast<float>(jiaoduPid.output);
+    pid->actual_val = 0.0;
+    pid->target_val = error;
+    pid->err = error;
+    pid->err_sum += error;
+    pid->output = pid->Kp * pid->err
+                + pid->Ki * pid->err_sum
+                + pid->Kd * (pid->err - pid->err_last);
+    pid->err_last = pid->err;
+
+    pid->output = pid->output * ANGLE_CONTROL_SIGN;
+    return static_cast<float>(pid->output);
 }
 
 void MotorControl::moveByTargetSpeed(const float leftTargetSpeed, const float rightTargetSpeed) {

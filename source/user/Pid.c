@@ -6,6 +6,7 @@ tPid EncoderRPid;
 tPid GxPid;
 tPid TurnErrorPid;
 tPid jiaoduPid;
+tPid straightJiaoduPid;
 
 void PID_Reset(tPid *pid)
 {
@@ -43,6 +44,10 @@ void Pid_Init(void)
     PID_Set(&TurnErrorPid, TRACKER_PID_KP, TRACKER_PID_KI, TRACKER_PID_KD);
     PID_Set(&GxPid, GYRO_RATE_PID_KP, GYRO_RATE_PID_KI, GYRO_RATE_PID_KD);
     PID_Set(&jiaoduPid, ANGLE_PID_KP, ANGLE_PID_KI, ANGLE_PID_KD);
+    PID_Set(&straightJiaoduPid,
+            STRAIGHT_ANGLE_PID_KP,
+            STRAIGHT_ANGLE_PID_KI,
+            STRAIGHT_ANGLE_PID_KD);
 }
 
 void PID_caculate(tPid *pid, double actual_val, double target_val)
