@@ -202,6 +202,11 @@ int icm45686_setup(int useLn, int accelEnable, int gyroEnable)
         }
     }
 
+    if ((rc == 0) && (gyroEnable != 0)) {
+        // 陀螺仪开启后等待内部启动稳定，避免首批数据处于无效状态。
+        icm45686_delay_us(GYR_STARTUP_TIME_US);
+    }
+
     return rc;
 }
 
@@ -217,6 +222,14 @@ int icm45686_read_data(float accelMg[3], float gyroDps[3], float *temperatureDeg
     rc = inv_imu_get_register_data(&imuDev, &data);
     if (rc != 0) {
         return rc;
+    }
+
+    // 0x8000 是驱动定义的无效传感器值，不能当成真实角速度参与校准或解算。
+    for (uint8_t axis = 0U; axis < 3U; ++axis) {
+        if ((data.accel_data[axis] == INVALID_VALUE_FIFO) ||
+            (data.gyro_data[axis] == INVALID_VALUE_FIFO)) {
+            return INV_IMU_ERROR;
+        }
     }
 
     accelMg[0] = ((float)data.accel_data[0] * 4.0f) / 32.768f;

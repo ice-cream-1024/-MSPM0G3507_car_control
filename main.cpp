@@ -30,7 +30,9 @@
 #define ENABLE_CONTROL_TASK      1
 #define ENABLE_ENCODER_BT_TASK   0
 #define ENABLE_ENCODER_BT_REPORT 0
-#define ENABLE_IMU_INIT          0
+#define ENABLE_IMU_INIT          1
+#define ENABLE_IMU_TEST_TASK     1
+#define ENABLE_TYPEC_TEST_TASK   0
 
 /************ FreeRtos ????? ************/
 
@@ -43,6 +45,12 @@
 [[noreturn]] void vUltrasonicTask(void *pvParameters);
 [[noreturn]] void vControlTask(void *pvParameters);
 [[noreturn]] void vEncoderBluetoothTask(void *pvParameters);
+[[noreturn]] void vImuTestTask(void *pvParameters);
+[[noreturn]] void vTypeCUartTestTask(void *pvParameters);
+
+// Type-C 测试任务创建状态: 调试 vTypeCUartTestTask 是否成功创建
+static TaskHandle_t xTypeCUartTestTaskHandle = nullptr;
+static BaseType_t xTypeCUartTestTaskCreated = pdFAIL;
 
 static void initUserModules() {
     Led::init();
@@ -59,8 +67,15 @@ static void initUserModules() {
     // ?? IMU ??? ENABLE_IMU_INIT ?? 1?????????
 #if ENABLE_IMU_INIT
     Imu::init();
-    Imu::calibrateGyroWithLed(LED1);
-    Imu::resetYaw();
+    if (Imu::isReady()) {
+        TypeCUart::sendLine("IMU_OK");
+        TypeCUart::sendLine("IMU_CAL_START");
+        Imu::calibrateGyroWithLed(LED1);
+        TypeCUart::sendLine("IMU_CAL_DONE");
+        Imu::resetYaw();
+    } else {
+        TypeCUart::sendLine("IMU_FAIL");
+    }
 #endif
 }
 
@@ -95,6 +110,18 @@ static void createApplicationTasks() {
 
 #if ENABLE_ENCODER_BT_TASK
     xTaskCreate(vEncoderBluetoothTask, "EncBtTask", 192, nullptr, 3, nullptr);
+#endif
+
+#if ENABLE_TYPEC_TEST_TASK
+    xTypeCUartTestTaskCreated = xTaskCreate(
+        vTypeCUartTestTask, "TypeCUartTestTask", 128, nullptr, 1,
+        &xTypeCUartTestTaskHandle);
+#endif
+
+#if ENABLE_IMU_TEST_TASK
+    const BaseType_t imuTaskResult =
+        xTaskCreate(vImuTestTask, "ImuTestTask", 512, nullptr, 2, nullptr);
+    TypeCUart::sendLine(imuTaskResult == pdPASS ? "IMU_TASK_OK" : "IMU_TASK_FAIL");
 #endif
 }
 
@@ -300,6 +327,39 @@ static void createApplicationTasks() {
         vTaskDelay(pdMS_TO_TICKS(1));
     }
 }
+[[noreturn]] void vTypeCUartTestTask(void *pvParameters) {
+    (void) pvParameters;
+
+    while (true) {
+        TypeCUart::sendLine("TYPEC_TX_OK");
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+}
+
+[[noreturn]] void vImuTestTask(void *pvParameters) {
+    (void) pvParameters;
+
+    uint8_t outputDivider = 0U;
+
+    while (true) {
+        const bool updated = Imu::update();
+        ++outputDivider;
+
+        // 姿态解算每 5ms 更新一次，串口每 100ms 输出一次，避免阻塞控制任务。
+        if (outputDivider >= 20U) {
+            outputDivider = 0U;
+            if (updated) {
+                Imu::sendGyroDebug();
+                Imu::sendVofa();
+            } else {
+                TypeCUart::sendLine("IMU_READ_FAIL");
+            }
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(5));
+    }
+}
+
 int main() {
     /*** SysConfig ??? ***/
     SYSCFG_DL_init();
