@@ -43,12 +43,12 @@
 #define TRACKER_WEIGHT_8                      -7.0f
 
 /* 指定角度转向 / 指定角度直行的 yaw 角度 PID。 */
-#define ANGLE_PID_KP                           9.0
+#define ANGLE_PID_KP                           15.0
 #define ANGLE_PID_KI                           0.0
-#define ANGLE_PID_KD                           0.15
+#define ANGLE_PID_KD                           1.5
 
-/* 固定角度直行专用 yaw 角度 PID初值，运行时由滑块4/5/6覆盖。 */
-#define STRAIGHT_ANGLE_PID_KP                  1.0
+/* 固定角度直行专用 yaw 角度 PID初值，运行时由滑块1/2/3覆盖。 */
+#define STRAIGHT_ANGLE_PID_KP                  35.0
 #define STRAIGHT_ANGLE_PID_KI                  0.0
 #define STRAIGHT_ANGLE_PID_KD                  0.15
 
@@ -67,14 +67,14 @@
 #ifdef __cplusplus
 namespace Tuning {
 
-/* 来自蓝牙包 [slider,1,数值]：只保存数值本身。 */
-inline float bluetoothSlider1 = ANGLE_PID_KP;
+/* 来自蓝牙包 [slider,1,数值]：函数2角度 PID 的 Kp。 */
+inline float bluetoothSlider1 = STRAIGHT_ANGLE_PID_KP;
 
-/* 来自蓝牙包 [slider,2,数值]：只保存数值本身。 */
-inline float bluetoothSlider2 = TRACKER_PID_KI;
+/* 来自蓝牙包 [slider,2,数值]：函数2角度 PID 的 Ki。 */
+inline float bluetoothSlider2 = STRAIGHT_ANGLE_PID_KI;
 
-/* 来自蓝牙包 [slider,3,数值]：只保存数值本身。 */
-inline float bluetoothSlider3 = ANGLE_PID_KD;
+/* 来自蓝牙包 [slider,3,数值]：函数2角度 PID 的 Kd。 */
+inline float bluetoothSlider3 = STRAIGHT_ANGLE_PID_KD;
 
 /* 来自蓝牙包 [slider,4,数值]：只保存数值本身。 */
 inline float bluetoothSlider4 = 0.0f;

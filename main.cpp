@@ -23,7 +23,7 @@
 
 #define ENABLE_LED_TASK          1
 #define ENABLE_BLUETOOTH_TASK    1
-#define ENABLE_DEBUG_TASK        1
+#define ENABLE_DEBUG_TASK        0
 #define ENABLE_KEY_TASK          1
 #define ENABLE_OLED_TASK         0
 #define ENABLE_ULTRASONIC_TASK   0
@@ -120,7 +120,7 @@ static void createApplicationTasks() {
 
 #if ENABLE_IMU_TEST_TASK
     const BaseType_t imuTaskResult =
-        xTaskCreate(vImuTestTask, "ImuTestTask", 512, nullptr, 2, nullptr);
+        xTaskCreate(vImuTestTask, "ImuTestTask", 512, nullptr, 1, nullptr);
     TypeCUart::sendLine(imuTaskResult == pdPASS ? "IMU_TASK_OK" : "IMU_TASK_FAIL");
 #endif
 }
@@ -162,20 +162,9 @@ static void createApplicationTasks() {
     (void) pvParameters;
 
     while (true) {
+        // 暂停绘图，只保留滑块回传，避免周期性 plot 数据占用蓝牙串口。
         Bluetooth::sendPendingSliderAck();
-
-        const float targetAngle = Tuning::bluetoothSlider8;
-        const float currentAngle = Imu::yaw();
-        const float values[6] = {
-            targetAngle,
-            currentAngle,
-            Imu::getYawError(targetAngle),
-            static_cast<float>(jiaoduPid.output),
-            Tuning::speedPlotLeftTarget,
-            Tuning::speedPlotRightTarget,
-        };
-        Bluetooth::sendPlot(values, 6);
-        vTaskDelay(pdMS_TO_TICKS(100));
+        vTaskDelay(pdMS_TO_TICKS(20));
     }
 }
 [[noreturn]] void vKeyTask(void *pvParameters) {
@@ -243,19 +232,37 @@ static void createApplicationTasks() {
     Motor::stop();
 
     uint8_t controlDivider = 0;
+    bool turnFinished = false;
+    float lastTargetAngle = Tuning::bluetoothSlider8;
+
     while (true) {
-        // 编码器已改为 GPIO 中断计数，函数1角度控制每20ms运行一次。
+        // 编码器已改为 GPIO 中断计数，角度控制每20ms运行一次。
         ++controlDivider;
         if (controlDivider >= 20U) {
             controlDivider = 0;
 
-            // 当前只调试函数1：滑块1/2/3对应原地转角度PID。
-            jiaoduPid.Kp = Tuning::bluetoothSlider1;
-            jiaoduPid.Ki = Tuning::bluetoothSlider2;
-            jiaoduPid.Kd = Tuning::bluetoothSlider3;
+            const float targetAngle = Tuning::bluetoothSlider8;
+            const float targetSpeed = Tuning::bluetoothSlider7;
 
-            // 函数1：原地转到滑块8指定的目标Yaw角度。
-            MotorControl::turnToAngle(Tuning::bluetoothSlider8);
+            // 目标角度改变后，必须重新执行函数1，避免直接带着旧姿态进入直行。
+            if (targetAngle != lastTargetAngle) {
+                lastTargetAngle = targetAngle;
+                turnFinished = false;
+                MotorControl::stop();
+            }
+
+            // 滑块1/2/3只调整函数2：固定角度直行 PID。
+            straightJiaoduPid.Kp = Tuning::bluetoothSlider1;
+            straightJiaoduPid.Ki = Tuning::bluetoothSlider2;
+            straightJiaoduPid.Kd = Tuning::bluetoothSlider3;
+
+            if (!turnFinished) {
+                // 函数1：先原地转到滑块8指定的目标Yaw角度。
+                turnFinished = MotorControl::turnToAngle(targetAngle);
+            } else {
+                // 函数2：函数1完成后，以滑块7速度保持目标Yaw直行。
+                MotorControl::straightWithAngle(targetSpeed, targetAngle);
+            }
         }
 
         vTaskDelay(pdMS_TO_TICKS(1));
@@ -300,23 +307,9 @@ static void createApplicationTasks() {
 [[noreturn]] void vImuTestTask(void *pvParameters) {
     (void) pvParameters;
 
-    uint8_t outputDivider = 0U;
-
     while (true) {
-        const bool updated = Imu::update();
-        ++outputDivider;
-
-        // 姿态解算每 5ms 更新一次，串口每 100ms 输出一次，避免阻塞控制任务。
-        if (outputDivider >= 20U) {
-            outputDivider = 0U;
-            if (updated) {
-                Imu::sendGyroDebug();
-                Imu::sendVofa();
-            } else {
-                TypeCUart::sendLine("IMU_READ_FAIL");
-            }
-        }
-
+        // 保留姿态解算，不再通过 Type-C 周期性发送调试文本，避免占用 CPU 影响蓝牙接收。
+        Imu::update();
         vTaskDelay(pdMS_TO_TICKS(5));
     }
 }
