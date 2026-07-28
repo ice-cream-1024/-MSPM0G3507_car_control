@@ -14,6 +14,7 @@ constexpr int8_t RIGHT_ENCODER_SIGN = 1;
 // 当前使用 GPIOA 中断计数：左右 A 相上升沿触发，读取 B 相判断方向。
 constexpr bool ENCODER_USE_GPIO_INTERRUPT = true;
 constexpr float SPEED_FILTER_ALPHA = 0.2f;
+constexpr float RIGHT_REVERSE_SPEED_FILTER_ALPHA = 0.1f;
 
 uint8_t lastLeftState = 0;
 uint8_t lastRightState = 0;
@@ -21,6 +22,10 @@ bool leftSpeedFilterReady = false;
 bool rightSpeedFilterReady = false;
 float leftPulseFiltered = 0.0f;
 float rightPulseFiltered = 0.0f;
+int64_t rightReversePulseHistory[3] = {};
+float rightReversePulseAverageHistory[3] = {};
+uint8_t rightReversePulseHistorySize = 0;
+uint8_t rightReversePulseHistoryIndex = 0;
 
 uint32_t lockIrq() {
     const uint32_t primask = __get_PRIMASK();
@@ -83,6 +88,44 @@ int8_t decodeARisingStep(bool bLevel) {
     return bLevel ? 1 : -1;
 }
 
+int64_t medianOfThree(const int64_t first, const int64_t second, const int64_t third) {
+    if ((first <= second && second <= third) || (third <= second && second <= first)) {
+        return second;
+    }
+    if ((second <= first && first <= third) || (third <= first && first <= second)) {
+        return first;
+    }
+    return third;
+}
+
+float filterRightReversePulse(const int64_t pulse, const bool enabled) {
+    if (!enabled) {
+        rightReversePulseHistorySize = 0;
+        rightReversePulseHistoryIndex = 0;
+        return static_cast<float>(pulse);
+    }
+
+    const uint8_t writeIndex = rightReversePulseHistoryIndex;
+    rightReversePulseHistory[writeIndex] = pulse;
+    rightReversePulseHistoryIndex = static_cast<uint8_t>((writeIndex + 1U) % 3U);
+    if (rightReversePulseHistorySize < 3U) {
+        ++rightReversePulseHistorySize;
+    }
+
+    const int64_t medianPulse = rightReversePulseHistorySize < 3U
+                                    ? pulse
+                                    : medianOfThree(rightReversePulseHistory[0],
+                                                    rightReversePulseHistory[1],
+                                                    rightReversePulseHistory[2]);
+    rightReversePulseAverageHistory[writeIndex] = static_cast<float>(medianPulse);
+
+    float sum = 0.0f;
+    for (uint8_t index = 0; index < rightReversePulseHistorySize; ++index) {
+        sum += rightReversePulseAverageHistory[index];
+    }
+    return sum / static_cast<float>(rightReversePulseHistorySize);
+}
+
 void addLeftPulse(int64_t pulse) {
     leftPulseCount += pulse;
     leftTotalPulseCount += pulse;
@@ -92,7 +135,11 @@ void addRightPulse(int64_t pulse) {
     rightPulseCount += pulse;
     rightTotalPulseCount += pulse;
 }
-float calculateSpeedPps(const int64_t pulse, const uint32_t sampleMs, bool &filterReady, float &pulseFiltered) {
+float calculateSpeedPps(const float pulse,
+                        const uint32_t sampleMs,
+                        const float alpha,
+                        bool &filterReady,
+                        float &pulseFiltered) {
     if (sampleMs == 0U) {
         return 0.0f;
     }
@@ -102,7 +149,7 @@ float calculateSpeedPps(const int64_t pulse, const uint32_t sampleMs, bool &filt
         pulseFiltered = pulseFloat;
         filterReady = true;
     } else {
-        pulseFiltered = pulseFiltered * (1.0f - SPEED_FILTER_ALPHA) + pulseFloat * SPEED_FILTER_ALPHA;
+        pulseFiltered = pulseFiltered * (1.0f - alpha) + pulseFloat * alpha;
     }
 
     const float sampleSeconds = static_cast<float>(sampleMs) / 1000.0f;
@@ -168,11 +215,19 @@ int64_t Encoder::getRightPulse() {
 }
 
 float Encoder::getLeft(const uint32_t sampleMs) {
-    return calculateSpeedPps(getLeftPulse(), sampleMs, leftSpeedFilterReady, leftPulseFiltered);
+    return calculateSpeedPps(getLeftPulse(), sampleMs, SPEED_FILTER_ALPHA,
+                             leftSpeedFilterReady, leftPulseFiltered);
 }
 
 float Encoder::getRight(const uint32_t sampleMs) {
-    return calculateSpeedPps(getRightPulse(), sampleMs, rightSpeedFilterReady, rightPulseFiltered);
+    return getRight(sampleMs, false);
+}
+
+float Encoder::getRight(const uint32_t sampleMs, const bool filterReverse) {
+    const float pulse = filterRightReversePulse(getRightPulse(), filterReverse);
+    const float alpha = filterReverse ? RIGHT_REVERSE_SPEED_FILTER_ALPHA : SPEED_FILTER_ALPHA;
+    return calculateSpeedPps(pulse, sampleMs, alpha,
+                             rightSpeedFilterReady, rightPulseFiltered);
 }
 
 void Encoder::reset() {
@@ -183,6 +238,8 @@ void Encoder::reset() {
     rightSpeedFilterReady = false;
     leftPulseFiltered = 0.0f;
     rightPulseFiltered = 0.0f;
+    rightReversePulseHistorySize = 0;
+    rightReversePulseHistoryIndex = 0;
     unlockIrq(primask);
 }
 

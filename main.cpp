@@ -227,18 +227,13 @@ static void createApplicationTasks() {
         if (controlDivider >= 20U) {
             controlDivider = 0;
 
-            EncoderLPid.Kp = 45.0;
-            EncoderLPid.Ki = 1.95;
-            EncoderRPid.Kp = 45.0;
-            EncoderRPid.Ki = 1.90;
-
             // 滑块 1/2/3 分别调整循迹 PID 的 Kp/Ki/Kd。
             TurnErrorPid.Kp = Tuning::bluetoothSlider1;
             TurnErrorPid.Ki = Tuning::bluetoothSlider2;
             TurnErrorPid.Kd = Tuning::bluetoothSlider3;
 
-            const float speed = Tuning::bluetoothJoystickSpeed;
-            const float remoteDiff = Tuning::bluetoothJoystickDiff;
+            const float speed = Tuning::bluetoothSlider4;
+            const float remoteDiff = Tuning::bluetoothSlider5;
             const uint8_t trackRaw = Tracker::readRaw();
 
             if (trackRaw != 0U) {

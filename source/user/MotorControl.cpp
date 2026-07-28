@@ -9,8 +9,9 @@
 
 namespace {
 constexpr uint32_t SPEED_SAMPLE_PERIOD_MS = 20U;
-constexpr double SPEED_PID_INTEGRAL_ENABLE_ERROR = 100.0;
 constexpr double SPEED_PID_OUTPUT_LIMIT = 9000.0;
+bool rightPidModeInitialized = false;
+bool rightPidReverseMode = false;
 
 float absFloat(const float value) {
     return value >= 0.0f ? value : -value;
@@ -25,7 +26,31 @@ double limitDouble(const double value, const double minValue, const double maxVa
     return value;
 }
 
-void calculateSpeedPid(tPid *pid, const double actualSpeed, const double targetSpeed) {
+void configureRightSpeedPid(const bool reverse) {
+    if (rightPidModeInitialized && rightPidReverseMode == reverse) {
+        return;
+    }
+
+    if (reverse) {
+        PID_Set(&EncoderRPid,
+                ENCODER_RIGHT_REVERSE_PID_KP,
+                ENCODER_RIGHT_REVERSE_PID_KI,
+                ENCODER_RIGHT_REVERSE_PID_KD);
+    } else {
+        PID_Set(&EncoderRPid,
+                ENCODER_RIGHT_FORWARD_PID_KP,
+                ENCODER_RIGHT_FORWARD_PID_KI,
+                ENCODER_RIGHT_FORWARD_PID_KD);
+    }
+
+    rightPidReverseMode = reverse;
+    rightPidModeInitialized = true;
+}
+
+void calculateSpeedPid(tPid *pid,
+                       const double actualSpeed,
+                       const double targetSpeed,
+                       const double integralEnableError) {
     if (pid == nullptr) {
         return;
     }
@@ -34,7 +59,7 @@ void calculateSpeedPid(tPid *pid, const double actualSpeed, const double targetS
     pid->target_val = targetSpeed;
     pid->err = pid->target_val - pid->actual_val;
 
-    if (absFloat(static_cast<float>(pid->err)) <= SPEED_PID_INTEGRAL_ENABLE_ERROR) {
+    if (absFloat(static_cast<float>(pid->err)) <= integralEnableError) {
         pid->err_sum += pid->err;
     } else {
         pid->err_sum = 0.0;
@@ -54,6 +79,8 @@ void calculateSpeedPid(tPid *pid, const double actualSpeed, const double targetS
 
 void MotorControl::init() {
     Pid_Init();
+    rightPidModeInitialized = false;
+    rightPidReverseMode = false;
     Motor::init();
     Encoder::init();
     Tracker::init();
@@ -147,10 +174,17 @@ void MotorControl::moveByTargetSpeed(const float leftTargetSpeed, const float ri
 
 void MotorControl::speedClosedLoopCore(const float leftTargetSpeed, const float rightTargetSpeed) {
     const float leftActualSpeed = Encoder::getLeft(SPEED_SAMPLE_PERIOD_MS);
-    const float rightActualSpeed = Encoder::getRight(SPEED_SAMPLE_PERIOD_MS);
+    const float rightActualSpeed = Encoder::getRight(SPEED_SAMPLE_PERIOD_MS, rightTargetSpeed < 0.0f);
 
-    calculateSpeedPid(&EncoderLPid, leftActualSpeed, leftTargetSpeed);
-    calculateSpeedPid(&EncoderRPid, rightActualSpeed, rightTargetSpeed);
+    configureRightSpeedPid(rightTargetSpeed < 0.0f);
+    calculateSpeedPid(&EncoderLPid,
+                      leftActualSpeed,
+                      leftTargetSpeed,
+                      ENCODER_LEFT_SPEED_PID_INTEGRAL_ENABLE_ERROR);
+    calculateSpeedPid(&EncoderRPid,
+                      rightActualSpeed,
+                      rightTargetSpeed,
+                      ENCODER_RIGHT_SPEED_PID_INTEGRAL_ENABLE_ERROR);
 
     Motor::move(EncoderLPid.output, EncoderRPid.output);
 

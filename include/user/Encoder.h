@@ -27,6 +27,9 @@ public:
     // 获取右轮滤波后的实际速度，单位：脉冲/秒 pps。sampleMs 必须等于本次调用距离上次调用的周期。
     static float getRight(uint32_t sampleMs);
 
+    // 获取右轮实际速度；当 filterReverse 为 true 时，对反向脉冲进行中值和滑动平均滤波。
+    static float getRight(uint32_t sampleMs, bool filterReverse);
+
     // 获取本周期左编码器原始脉冲数，读取后清零；只用于调试，不做滤波、不做单位换算。
     static int64_t getLeftPulse();
 

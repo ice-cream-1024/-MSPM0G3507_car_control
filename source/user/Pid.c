@@ -36,7 +36,10 @@ void PID_Set(tPid *pid, double kp, double ki, double kd)
 void Pid_Init(void)
 {
     PID_Set(&EncoderLPid, ENCODER_LEFT_PID_KP, ENCODER_LEFT_PID_KI, ENCODER_LEFT_PID_KD);
-    PID_Set(&EncoderRPid, ENCODER_RIGHT_PID_KP, ENCODER_RIGHT_PID_KI, ENCODER_RIGHT_PID_KD);
+    PID_Set(&EncoderRPid,
+            ENCODER_RIGHT_FORWARD_PID_KP,
+            ENCODER_RIGHT_FORWARD_PID_KI,
+            ENCODER_RIGHT_FORWARD_PID_KD);
     PID_Set(&TurnErrorPid, TRACKER_PID_KP, TRACKER_PID_KI, TRACKER_PID_KD);
     PID_Set(&GxPid, GYRO_RATE_PID_KP, GYRO_RATE_PID_KI, GYRO_RATE_PID_KD);
     PID_Set(&jiaoduPid, ANGLE_PID_KP, ANGLE_PID_KI, ANGLE_PID_KD);

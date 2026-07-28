@@ -10,18 +10,25 @@
 #define CAR_BASE_SPEED                         30.0f
 
 /* 左右轮编码器速度 PID：目标速度 -> PWM。 */
-#define ENCODER_LEFT_PID_KP                    0.0
-#define ENCODER_LEFT_PID_KI                    0.0
+#define ENCODER_LEFT_PID_KP                    45.0
+#define ENCODER_LEFT_PID_KI                    1.95
 #define ENCODER_LEFT_PID_KD                    0.0
 
-#define ENCODER_RIGHT_PID_KP                   0.0
-#define ENCODER_RIGHT_PID_KI                   0.0
-#define ENCODER_RIGHT_PID_KD                   0.0
+#define ENCODER_RIGHT_FORWARD_PID_KP           30.0
+#define ENCODER_RIGHT_FORWARD_PID_KI           1.90
+#define ENCODER_RIGHT_FORWARD_PID_KD           0.0
+
+#define ENCODER_RIGHT_REVERSE_PID_KP           5.0
+#define ENCODER_RIGHT_REVERSE_PID_KI           0.1
+#define ENCODER_RIGHT_REVERSE_PID_KD           3
+/* 速度 PID 允许积分累计的最大误差范围。 */
+#define ENCODER_LEFT_SPEED_PID_INTEGRAL_ENABLE_ERROR   100.0
+#define ENCODER_RIGHT_SPEED_PID_INTEGRAL_ENABLE_ERROR  200.0
 
 /* 八路循迹 PID：循迹误差 -> 左右目标速度差 diff。 */
-#define TRACKER_PID_KP                         5.2
+#define TRACKER_PID_KP                         37.0
 #define TRACKER_PID_KI                         0.0
-#define TRACKER_PID_KD                         10.0
+#define TRACKER_PID_KD                         1.4
 
 /* 八路循迹从左到右的权重。当前硬件高电平表示黑线。 */
 #define TRACKER_WEIGHT_1                       7.0f
