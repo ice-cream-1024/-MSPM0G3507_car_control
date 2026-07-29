@@ -32,6 +32,22 @@
 #define TRACKER_PID_KI                         0.0
 #define TRACKER_PID_KD                         1.4
 
+/* H题1号循迹 PID：空车循迹。 */
+#define H_TRACK_PID_1_KP                       95.0
+#define H_TRACK_PID_1_KI                       0.0
+#define H_TRACK_PID_1_KD                       2.9
+
+/* H题2号循迹 PID：带小球循迹。 */
+#define H_TRACK_PID_2_KP                       30.0
+#define H_TRACK_PID_2_KI                       0.0
+#define H_TRACK_PID_2_KD                       1.5
+
+/* H题场地长度初始目标：来自此前三次人工测量的左右轮平均脉冲。 */
+#define H_TRACK_LEFT_DISTANCE_TARGET           10222LL
+#define H_TRACK_RIGHT_DISTANCE_TARGET          7398LL
+/* 编码器目标异常未触发时，超过目标一定距离后才允许3456保护急停。 */
+#define H_TRACK_MARKER_PROTECTION_PROGRESS     1.10
+
 /* 八路循迹从左到右的权重。当前硬件高电平表示黑线。 */
 #define TRACKER_WEIGHT_1                       7.0f
 #define TRACKER_WEIGHT_2                       5.0f
@@ -79,11 +95,11 @@
 #ifdef __cplusplus
 namespace Tuning {
 
-/* 来自蓝牙包 [slider,1,数值]：相对角度直行 PID 的 Kp。 */
-inline float bluetoothSlider1 = STRAIGHT_ANGLE_PID_KP;
+/* 来自蓝牙包 [slider,1,数值]：当前H题测试为左轮目标脉冲偏移量。 */
+inline float bluetoothSlider1 = 0.0f;
 
-/* 来自蓝牙包 [slider,2,数值]：相对角度直行 PID 的 Ki。 */
-inline float bluetoothSlider2 = STRAIGHT_ANGLE_PID_KI;
+/* 来自蓝牙包 [slider,2,数值]：当前H题测试为右轮目标脉冲偏移量。 */
+inline float bluetoothSlider2 = 0.0f;
 
 /* 来自蓝牙包 [slider,3,数值]：相对角度直行 PID 的 Kd。 */
 inline float bluetoothSlider3 = STRAIGHT_ANGLE_PID_KD;
@@ -117,6 +133,12 @@ inline float bluetoothJoystickRh = 0.0f;
 
 /* 来自蓝牙包 [joystick,lh,lv,rh,rv] 的 rv：当前只保存，不参与控制。 */
 inline float bluetoothJoystickRv = 0.0f;
+
+/* 蓝牙 [key,1,up]：HTrackTask手动开始一圈测量的请求。 */
+inline volatile bool hTrackStartRequest = false;
+
+/* 蓝牙 [key,2,up]：HTrackTask手动结束当前一圈测量的请求。 */
+inline volatile bool hTrackStopRequest = false;
 
 /* 速度闭环绘图缓存：[plot,左目标,左实际,右目标,右实际] 使用。 */
 inline float speedPlotLeftTarget = 0.0f;

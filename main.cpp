@@ -19,12 +19,13 @@
 #include <include/user/TypeCUart.h>
 #include <include/user/Ultrasonic.h>
 #include <include/user/HTaskMenu.h>
+#include <include/user/HTrackTask.h>
 
 /**************** ?????? ***************/
 
 #define ENABLE_LED_TASK          0
-#define ENABLE_BLUETOOTH_TASK    0
-#define ENABLE_DEBUG_TASK        0
+#define ENABLE_BLUETOOTH_TASK    1
+#define ENABLE_DEBUG_TASK        1
 #define ENABLE_KEY_TASK          0
 #define ENABLE_OLED_TASK         0
 #define ENABLE_ULTRASONIC_TASK   0
@@ -32,7 +33,8 @@
 #define ENABLE_ENCODER_BT_TASK   0
 #define ENABLE_ENCODER_BT_REPORT 0
 #define ENABLE_IMU_INIT          0
-#define ENABLE_H_TASK_MENU_TASK  1
+#define ENABLE_H_TASK_MENU_TASK  0
+#define ENABLE_H_TRACK_TEST_TASK 1
 
 /************ FreeRtos ????? ************/
 
@@ -46,6 +48,7 @@
 [[noreturn]] void vControlTask(void *pvParameters);
 [[noreturn]] void vEncoderBluetoothTask(void *pvParameters);
 [[noreturn]] void vHTaskMenuTask(void *pvParameters);
+[[noreturn]] void vHTrackTestTask(void *pvParameters);
 
 static void initUserModules() {
     Led::init();
@@ -103,6 +106,10 @@ static void createApplicationTasks() {
 #if ENABLE_H_TASK_MENU_TASK
     xTaskCreate(vHTaskMenuTask, "HTaskMenuTask", 256, nullptr, 2, nullptr);
 #endif
+
+#if ENABLE_H_TRACK_TEST_TASK
+    xTaskCreate(vHTrackTestTask, "HTrackTestTask", 256, nullptr, 3, nullptr);
+#endif
 }
 
 [[noreturn]] void vInitTask(void *pvParameters) {
@@ -149,24 +156,31 @@ static void createApplicationTasks() {
     }
 }
 
+[[noreturn]] void vHTrackTestTask(void *pvParameters) {
+    (void) pvParameters;
+
+    constexpr float kTrackSpeed = 760.0f;
+    constexpr uint8_t kTrackPidId = 1U;
+
+    HTrackTask::init();
+
+    while (true) {
+        HTrackTask::singleCarTrack(kTrackSpeed, kTrackPidId);
+        vTaskDelay(pdMS_TO_TICKS(10U));
+    }
+}
+
 [[noreturn]] void vDebugTask(void *pvParameters) {
     (void) pvParameters;
 
     while (true) {
         Bluetooth::sendPendingSliderAck();
 
-        const float values[9] = {
-            Tuning::trackerMode,
-            Tuning::trackerError,
-            Tuning::trackerDiff,
-            Tuning::speedPlotLeftTarget,
-            Tuning::speedPlotLeftActual,
-            Tuning::speedPlotLeftPwm,
-            Tuning::speedPlotRightTarget,
-            Tuning::speedPlotRightActual,
-            Tuning::speedPlotRightPwm,
+        const float encoderValues[2] = {
+            static_cast<float>(Encoder::getLeftTotal()),
+            static_cast<float>(Encoder::getRightTotal()),
         };
-        Bluetooth::sendPlot(values, 9);
+        Bluetooth::sendPlot(encoderValues, 2);
         vTaskDelay(pdMS_TO_TICKS(100));
     }
 }

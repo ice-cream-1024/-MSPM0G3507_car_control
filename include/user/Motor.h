@@ -26,6 +26,9 @@ public:
     // 立即停止左右电机，并关闭方向引脚。
     static void stop();
 
+    // 使用TB6612主动刹车，适用于循迹停车等需要快速停止的场景。
+    static void emergencyStop();
+
     // 单独设置左电机 PWM。正数前进，负数后退，0 停止。
     static void setLeft(double pwm);
 

@@ -250,6 +250,11 @@ void Bluetooth::processPacket(char *packet)
         if (name && action) {
             char ack[24];
             if (std::strcmp(action, "up") == 0) {
+                if (std::strcmp(name, "1") == 0) {
+                    Tuning::hTrackStartRequest = true;
+                } else if (std::strcmp(name, "2") == 0) {
+                    Tuning::hTrackStopRequest = true;
+                }
                 std::snprintf(ack, sizeof(ack), "K%sUP", name);
             } else if (std::strcmp(action, "down") == 0) {
                 std::snprintf(ack, sizeof(ack), "K%sDOWN", name);

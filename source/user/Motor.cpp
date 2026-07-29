@@ -28,6 +28,18 @@ void Motor::stop() {
     DL_GPIO_clearPins(MotorDirection_BIN2_PORT, MotorDirection_BIN2_PIN);
 }
 
+void Motor::emergencyStop() {
+    // TB6612的AIN1=AIN2、BIN1=BIN2时进入短路刹车状态。
+    // PWM保持有效，避免PWM为0时驱动器进入高阻滑行状态。
+    DL_TimerA_setCaptureCompareValue(Motor_INST, MOTOR_PWM_MAX, GPIO_Motor_C0_IDX);
+    DL_TimerA_setCaptureCompareValue(Motor_INST, MOTOR_PWM_MAX, GPIO_Motor_C1_IDX);
+
+    DL_GPIO_setPins(MotorDirection_AIN1_PORT, MotorDirection_AIN1_PIN);
+    DL_GPIO_setPins(MotorDirection_AIN2_PORT, MotorDirection_AIN2_PIN);
+    DL_GPIO_setPins(MotorDirection_BIN1_PORT, MotorDirection_BIN1_PIN);
+    DL_GPIO_setPins(MotorDirection_BIN2_PORT, MotorDirection_BIN2_PIN);
+}
+
 void Motor::setLeft(const double pwm) {
     const double hardwarePwm = pwm * LEFT_MOTOR_DIRECTION_SIGN;
     const uint16_t duty = limitDuty(hardwarePwm);
