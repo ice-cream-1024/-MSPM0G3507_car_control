@@ -27,6 +27,9 @@ void singleCarTrack(float baseSpeed, uint8_t trackPidId);
 // 当前单车循迹是否已经停车完成。供OLED菜单在T2任务完成时停止计时。
 bool isSingleCarFinished();
 
+// 当前带小球A到B任务是否已经停车完成。供OLED菜单在T4任务完成时停止计时。
+bool isBallTrackFinished();
+
 // 带小球循迹接口：使用编码器目标距离，启动和正常停车采用速度斜坡。
 // KEY2仍然是立即急停；trackPidId 为循迹PID编号，目前支持1和2。
 void trackWithBall(float baseSpeed, uint8_t trackPidId);

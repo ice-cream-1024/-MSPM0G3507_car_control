@@ -368,6 +368,11 @@ bool isSingleCarFinished() {
            currentState == RunState::Stopped;
 }
 
+bool isBallTrackFinished() {
+    return currentMode == RunMode::WithBall &&
+           currentState == RunState::Stopped;
+}
+
 void trackWithBall(const float baseSpeed, const uint8_t trackPidId) {
     if (!ballTargetsReady || ballLeftDistance <= 0 || ballRightDistance <= 0 ||
         baseSpeed == 0.0f) {

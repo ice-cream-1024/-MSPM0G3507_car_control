@@ -33,10 +33,10 @@
 #define ENABLE_ENCODER_BT_TASK   0
 #define ENABLE_ENCODER_BT_REPORT 0
 #define ENABLE_IMU_INIT          0
-#define ENABLE_H_TASK_MENU_TASK  0
-#define ENABLE_H_TRACK_CONTROL_TASK 0
+#define ENABLE_H_TASK_MENU_TASK  1
+#define ENABLE_H_TRACK_CONTROL_TASK 1
 #define ENABLE_H_MEASURE_TASK    0
-#define ENABLE_H_BALL_TRACK_TASK 1
+#define ENABLE_H_BALL_TRACK_TASK 0
 
 /************ FreeRtos ????? ************/
 
@@ -54,9 +54,9 @@
 [[noreturn]] void vHMeasureTask(void *pvParameters);
 [[noreturn]] void vHBallTrackTask(void *pvParameters);
 
-// 菜单任务只写请求，T2控制任务只执行电机控制，避免OLED刷屏打断循迹周期。
-static volatile bool t2TrackControlEnabled = false;
-static volatile bool t2TrackFinished = false;
+// 菜单任务只写选择和请求，统一控制任务独占HTrackTask状态和电机。
+static volatile uint8_t hControlMode = 0U;
+static volatile bool hControlFinished = false;
 
 static void initUserModules() {
     Led::init();
@@ -166,33 +166,34 @@ static void createApplicationTasks() {
 
     HTaskMenu::init();
 
-    bool t2WasRunning = false;
+    uint8_t previousMode = 0U;
 
     while (true) {
         HTaskMenu::process();
 
-        const bool t2Selected =
-            HTaskMenu::selectedTask() == HTaskMenu::TaskId::TrackLapAndStop;
-        const bool t2Running = t2Selected && HTaskMenu::isRunning();
+        uint8_t selectedMode = 0U;
+        if (HTaskMenu::selectedTask() == HTaskMenu::TaskId::TrackLapAndStop) {
+            selectedMode = 2U;
+        } else if (HTaskMenu::selectedTask() == HTaskMenu::TaskId::AToBCenter) {
+            selectedMode = 4U;
+        }
 
-        if (t2Running) {
-            // OLED菜单只发开始请求，实际循迹在独立的高优先级任务中执行。
-            if (!t2WasRunning) {
-                t2TrackFinished = false;
-                t2TrackControlEnabled = true;
-                Tuning::hTrackStartRequest = true;
-            }
-
-            if (t2TrackFinished) {
-                HTaskMenu::finishTask();
-            }
-        } else if (t2WasRunning) {
-            // OLED运行界面再次按KEY2时，停止独立控制任务并请求急停。
-            t2TrackControlEnabled = false;
+        const bool taskRunning = HTaskMenu::isRunning() && selectedMode != 0U;
+        if (taskRunning && previousMode == 0U) {
+            hControlFinished = false;
+            hControlMode = selectedMode;
+            Tuning::hTrackStartRequest = true;
+        } else if (!taskRunning && previousMode != 0U) {
+            // 菜单完成、KEY2急停或KEY1长按返回时，统一通知控制任务停止。
+            hControlMode = 0U;
             Tuning::hTrackStopRequest = true;
         }
 
-        t2WasRunning = t2Running;
+        if (taskRunning && hControlFinished) {
+            HTaskMenu::finishTask();
+        }
+
+        previousMode = taskRunning ? selectedMode : 0U;
         vTaskDelay(pdMS_TO_TICKS(10U));
     }
 }
@@ -200,17 +201,30 @@ static void createApplicationTasks() {
 [[noreturn]] void vHT2TrackControlTask(void *pvParameters) {
     (void) pvParameters;
 
-    constexpr float kTrackSpeed = 760.0f;
-    constexpr uint8_t kTrackPidId = 1U;
+    constexpr float kT2TrackSpeed = 760.0f;
+    constexpr uint8_t kT2TrackPidId = 1U;
+    constexpr float kT4TrackSpeed = 500.0f;
+    constexpr uint8_t kT4TrackPidId = 2U;
 
     HTrackTask::init();
+    uint8_t lastControlMode = 0U;
 
     while (true) {
-        if (t2TrackControlEnabled || Tuning::hTrackStopRequest) {
-            HTrackTask::singleCarTrack(kTrackSpeed, kTrackPidId);
+        const uint8_t mode = hControlMode != 0U ? hControlMode : lastControlMode;
+        if (mode == 2U) {
+            HTrackTask::singleCarTrack(kT2TrackSpeed, kT2TrackPidId);
             if (HTrackTask::isSingleCarFinished()) {
-                t2TrackFinished = true;
+                hControlFinished = true;
             }
+        } else if (mode == 4U) {
+            HTrackTask::trackWithBall(kT4TrackSpeed, kT4TrackPidId);
+            if (HTrackTask::isBallTrackFinished()) {
+                hControlFinished = true;
+            }
+        }
+
+        if (hControlMode != 0U) {
+            lastControlMode = hControlMode;
         }
         vTaskDelay(pdMS_TO_TICKS(10U));
     }
