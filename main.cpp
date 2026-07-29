@@ -33,8 +33,8 @@
 #define ENABLE_ENCODER_BT_TASK   0
 #define ENABLE_ENCODER_BT_REPORT 0
 #define ENABLE_IMU_INIT          0
-#define ENABLE_H_TASK_MENU_TASK  0
-#define ENABLE_H_TRACK_TEST_TASK 1
+#define ENABLE_H_TASK_MENU_TASK  1
+#define ENABLE_H_TRACK_CONTROL_TASK 1
 
 /************ FreeRtos ????? ************/
 
@@ -48,7 +48,11 @@
 [[noreturn]] void vControlTask(void *pvParameters);
 [[noreturn]] void vEncoderBluetoothTask(void *pvParameters);
 [[noreturn]] void vHTaskMenuTask(void *pvParameters);
-[[noreturn]] void vHTrackTestTask(void *pvParameters);
+[[noreturn]] void vHT2TrackControlTask(void *pvParameters);
+
+// 菜单任务只写请求，T2控制任务只执行电机控制，避免OLED刷屏打断循迹周期。
+static volatile bool t2TrackControlEnabled = false;
+static volatile bool t2TrackFinished = false;
 
 static void initUserModules() {
     Led::init();
@@ -104,11 +108,11 @@ static void createApplicationTasks() {
 #endif
 
 #if ENABLE_H_TASK_MENU_TASK
-    xTaskCreate(vHTaskMenuTask, "HTaskMenuTask", 256, nullptr, 2, nullptr);
+    xTaskCreate(vHTaskMenuTask, "HTaskMenuTask", 256, nullptr, 1, nullptr);
 #endif
 
-#if ENABLE_H_TRACK_TEST_TASK
-    xTaskCreate(vHTrackTestTask, "HTrackTestTask", 256, nullptr, 3, nullptr);
+#if ENABLE_H_TRACK_CONTROL_TASK
+    xTaskCreate(vHT2TrackControlTask, "T2TrackControl", 192, nullptr, 3, nullptr);
 #endif
 }
 
@@ -150,13 +154,38 @@ static void createApplicationTasks() {
 
     HTaskMenu::init();
 
+    bool t2WasRunning = false;
+
     while (true) {
         HTaskMenu::process();
+
+        const bool t2Selected =
+            HTaskMenu::selectedTask() == HTaskMenu::TaskId::TrackLapAndStop;
+        const bool t2Running = t2Selected && HTaskMenu::isRunning();
+
+        if (t2Running) {
+            // OLED菜单只发开始请求，实际循迹在独立的高优先级任务中执行。
+            if (!t2WasRunning) {
+                t2TrackFinished = false;
+                t2TrackControlEnabled = true;
+                Tuning::hTrackStartRequest = true;
+            }
+
+            if (t2TrackFinished) {
+                HTaskMenu::finishTask();
+            }
+        } else if (t2WasRunning) {
+            // OLED运行界面再次按KEY2时，停止独立控制任务并请求急停。
+            t2TrackControlEnabled = false;
+            Tuning::hTrackStopRequest = true;
+        }
+
+        t2WasRunning = t2Running;
         vTaskDelay(pdMS_TO_TICKS(10U));
     }
 }
 
-[[noreturn]] void vHTrackTestTask(void *pvParameters) {
+[[noreturn]] void vHT2TrackControlTask(void *pvParameters) {
     (void) pvParameters;
 
     constexpr float kTrackSpeed = 760.0f;
@@ -165,7 +194,12 @@ static void createApplicationTasks() {
     HTrackTask::init();
 
     while (true) {
-        HTrackTask::singleCarTrack(kTrackSpeed, kTrackPidId);
+        if (t2TrackControlEnabled || Tuning::hTrackStopRequest) {
+            HTrackTask::singleCarTrack(kTrackSpeed, kTrackPidId);
+            if (HTrackTask::isSingleCarFinished()) {
+                t2TrackFinished = true;
+            }
+        }
         vTaskDelay(pdMS_TO_TICKS(10U));
     }
 }

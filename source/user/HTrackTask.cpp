@@ -318,6 +318,11 @@ void singleCarTrack(const float baseSpeed, const uint8_t trackPidId) {
     runLineTracking(baseSpeed);
 }
 
+bool isSingleCarFinished() {
+    return currentMode == RunMode::SingleCar &&
+           currentState == RunState::Stopped;
+}
+
 void trackWithBall(const float baseSpeed, const uint8_t trackPidId) {
     (void) baseSpeed;
 
