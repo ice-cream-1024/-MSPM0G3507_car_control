@@ -42,11 +42,27 @@
 #define H_TRACK_PID_2_KI                       0.0
 #define H_TRACK_PID_2_KD                       1.5
 
-/* H题场地长度初始目标：来自此前三次人工测量的左右轮平均脉冲。 */
+/* 问题2：单车循迹一圈目标，保留原来的左右轮目标脉冲。 */
 #define H_TRACK_LEFT_DISTANCE_TARGET           10222LL
 #define H_TRACK_RIGHT_DISTANCE_TARGET          7398LL
 /* 编码器目标异常未触发时，超过目标一定距离后才允许3456保护急停。 */
 #define H_TRACK_MARKER_PROTECTION_PROGRESS     1.10
+
+/* 问题4：A到B带小球行驶的独立目标脉冲。 */
+#define H_TRACK_BALL_LEFT_DISTANCE_TARGET     2215LL
+#define H_TRACK_BALL_RIGHT_DISTANCE_TARGET    2215LL
+
+/* H题带小球循迹的速度斜坡参数。 */
+/* 从0加速到目标速度所需时间，单位：毫秒。 */
+#define H_TRACK_BALL_START_RAMP_TIME_MS       4000U
+/* 从目标速度减速到0所需时间，单位：毫秒。 */
+#define H_TRACK_BALL_STOP_RAMP_TIME_MS        5000U
+/* 带小球控制任务的调用周期，单位：毫秒。 */
+#define H_TRACK_BALL_CONTROL_PERIOD_MS        10U
+/* 到达目标脉冲附近后，允许直接结束的误差范围。 */
+#define H_TRACK_BALL_STOP_TOLERANCE           30LL
+/* 正常减速过慢时保留的最低爬行速度，单位：pps。 */
+#define H_TRACK_BALL_MIN_CREEP_SPEED         30.0f
 
 /* 八路循迹从左到右的权重。当前硬件高电平表示黑线。 */
 #define TRACKER_WEIGHT_1                       7.0f

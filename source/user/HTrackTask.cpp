@@ -7,6 +7,8 @@
 #include "../../include/user/Tracker.h"
 #include "../../include/user/TuningConfig.h"
 
+#include <cmath>
+
 namespace {
 enum class RunMode : uint8_t {
     None,
@@ -40,9 +42,26 @@ int64_t lapRightDistance = 0;
 int64_t startLeftTotal = 0;
 int64_t startRightTotal = 0;
 bool lapTargetsReady = false;
+int64_t ballLeftDistance = 0;
+int64_t ballRightDistance = 0;
+bool ballTargetsReady = false;
+float ballCommandedSpeed = 0.0f;
+float ballSpeedSign = 1.0f;
 
 int64_t absInt64(const int64_t value) {
     return value < 0 ? -value : value;
+}
+
+int64_t maxInt64(const int64_t left, const int64_t right) {
+    return left > right ? left : right;
+}
+
+float maxFloat(const float left, const float right) {
+    return left > right ? left : right;
+}
+
+float minFloat(const float left, const float right) {
+    return left < right ? left : right;
 }
 
 void resetMarkerDetector() {
@@ -151,6 +170,27 @@ void runLineTracking(const float baseSpeed) {
 
     MotorControl::lineTrack(baseSpeed);
 }
+
+float rampSpeed(const float currentSpeed,
+                const float targetSpeed,
+                const float stepUp,
+                const float stepDown) {
+    if (currentSpeed < targetSpeed) {
+        return minFloat(currentSpeed + stepUp, targetSpeed);
+    }
+
+    return maxFloat(currentSpeed - stepDown, targetSpeed);
+}
+
+int64_t getRemainingBallDistance() {
+    const int64_t leftRemaining = maxInt64(
+        0,
+        ballLeftDistance - absInt64(getLeftDistanceFromStart()));
+    const int64_t rightRemaining = maxInt64(
+        0,
+        ballRightDistance - absInt64(getRightDistanceFromStart()));
+    return leftRemaining < rightRemaining ? leftRemaining : rightRemaining;
+}
 } // namespace
 
 namespace HTrackTask {
@@ -165,9 +205,14 @@ void init() {
     measuredRightPulseSum = 0;
     lapLeftDistance = H_TRACK_LEFT_DISTANCE_TARGET;
     lapRightDistance = H_TRACK_RIGHT_DISTANCE_TARGET;
+    ballLeftDistance = H_TRACK_BALL_LEFT_DISTANCE_TARGET;
+    ballRightDistance = H_TRACK_BALL_RIGHT_DISTANCE_TARGET;
     startLeftTotal = 0;
     startRightTotal = 0;
+    ballCommandedSpeed = 0.0f;
+    ballSpeedSign = 1.0f;
     lapTargetsReady = lapLeftDistance > 0 && lapRightDistance > 0;
+    ballTargetsReady = ballLeftDistance > 0 && ballRightDistance > 0;
     Tuning::hTrackStartRequest = false;
     Tuning::hTrackStopRequest = false;
     // 当前H题测试把滑块1/2用作左右目标偏移，初始偏移为0。
@@ -324,19 +369,105 @@ bool isSingleCarFinished() {
 }
 
 void trackWithBall(const float baseSpeed, const uint8_t trackPidId) {
-    (void) baseSpeed;
-
-    // 当前只保留接口，尚未接入姿态控制和平滑停车。
-    // 为避免误调用时小车继续运动，暂时保持停车状态。
-    if (currentMode != RunMode::WithBall) {
-        enterMode(RunMode::WithBall, trackPidId);
-    }
-    if (currentState == RunState::Error) {
-        Motor::stop();
+    if (!ballTargetsReady || ballLeftDistance <= 0 || ballRightDistance <= 0 ||
+        baseSpeed == 0.0f) {
+        Motor::emergencyStop();
+        currentMode = RunMode::WithBall;
+        currentState = RunState::Error;
         return;
     }
-    MotorControl::stop();
-    currentState = RunState::Idle;
+
+    if (currentMode != RunMode::WithBall) {
+        enterMode(RunMode::WithBall, trackPidId);
+        ballCommandedSpeed = 0.0f;
+        ballSpeedSign = baseSpeed < 0.0f ? -1.0f : 1.0f;
+    }
+
+    if (currentState == RunState::Error) {
+        Motor::emergencyStop();
+        return;
+    }
+
+    if (currentState == RunState::Stopped) {
+        // 停车完成后保持停止，新的KEY1请求可以重新开始一轮。
+        if (consumeRequest(Tuning::hTrackStopRequest)) {
+            consumeRequest(Tuning::hTrackStartRequest);
+            Motor::emergencyStop();
+        } else if (consumeRequest(Tuning::hTrackStartRequest)) {
+            resetMarkerDetector();
+            ballCommandedSpeed = 0.0f;
+            ballSpeedSign = baseSpeed < 0.0f ? -1.0f : 1.0f;
+            startFromMarker();
+        } else {
+            MotorControl::stop();
+        }
+        return;
+    }
+
+    if (currentState == RunState::WaitStart) {
+        // KEY2仍然是人工急停；正常到终点时才走平滑减速。
+        if (consumeRequest(Tuning::hTrackStopRequest)) {
+            consumeRequest(Tuning::hTrackStartRequest);
+            Motor::emergencyStop();
+        } else if (consumeRequest(Tuning::hTrackStartRequest)) {
+            ballCommandedSpeed = 0.0f;
+            ballSpeedSign = baseSpeed < 0.0f ? -1.0f : 1.0f;
+            startFromMarker();
+        }
+        return;
+    }
+
+    if (currentState != RunState::Running) {
+        return;
+    }
+
+    if (consumeRequest(Tuning::hTrackStopRequest)) {
+        consumeRequest(Tuning::hTrackStartRequest);
+        finishByEmergencyStop();
+        return;
+    }
+
+    consumeRequest(Tuning::hTrackStartRequest);
+
+    const int64_t remainingDistance = getRemainingBallDistance();
+    if (remainingDistance <= H_TRACK_BALL_STOP_TOLERANCE) {
+        ballCommandedSpeed = 0.0f;
+        MotorControl::stop();
+        currentState = RunState::Stopped;
+        return;
+    }
+
+    const float requestedSpeed = baseSpeed < 0.0f ? -baseSpeed : baseSpeed;
+    const float startRampSeconds =
+        static_cast<float>(H_TRACK_BALL_START_RAMP_TIME_MS) / 1000.0f;
+    const float stopRampSeconds =
+        static_cast<float>(H_TRACK_BALL_STOP_RAMP_TIME_MS) / 1000.0f;
+    const float periodSeconds =
+        static_cast<float>(H_TRACK_BALL_CONTROL_PERIOD_MS) / 1000.0f;
+    const float acceleration = requestedSpeed / startRampSeconds;
+    const float deceleration = requestedSpeed / stopRampSeconds;
+
+    // 线性减速的理论距离：v² / (2a)。只在剩余距离不足时限制目标速度。
+    const float brakingDistance =
+        (ballCommandedSpeed * ballCommandedSpeed) /
+        (2.0f * deceleration);
+    float rampTargetSpeed = requestedSpeed;
+    if (static_cast<float>(remainingDistance) <= brakingDistance) {
+        rampTargetSpeed = std::sqrt(
+            2.0f * deceleration * static_cast<float>(remainingDistance));
+    }
+
+    ballCommandedSpeed = rampSpeed(
+        ballCommandedSpeed,
+        rampTargetSpeed,
+        acceleration * periodSeconds,
+        deceleration * periodSeconds);
+
+    if (ballCommandedSpeed < H_TRACK_BALL_MIN_CREEP_SPEED) {
+        ballCommandedSpeed = H_TRACK_BALL_MIN_CREEP_SPEED;
+    }
+
+    runLineTracking(ballSpeedSign * ballCommandedSpeed);
 }
 
 } // namespace HTrackTask

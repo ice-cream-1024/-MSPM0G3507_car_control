@@ -33,8 +33,10 @@
 #define ENABLE_ENCODER_BT_TASK   0
 #define ENABLE_ENCODER_BT_REPORT 0
 #define ENABLE_IMU_INIT          0
-#define ENABLE_H_TASK_MENU_TASK  1
-#define ENABLE_H_TRACK_CONTROL_TASK 1
+#define ENABLE_H_TASK_MENU_TASK  0
+#define ENABLE_H_TRACK_CONTROL_TASK 0
+#define ENABLE_H_MEASURE_TASK    0
+#define ENABLE_H_BALL_TRACK_TASK 1
 
 /************ FreeRtos ????? ************/
 
@@ -49,6 +51,8 @@
 [[noreturn]] void vEncoderBluetoothTask(void *pvParameters);
 [[noreturn]] void vHTaskMenuTask(void *pvParameters);
 [[noreturn]] void vHT2TrackControlTask(void *pvParameters);
+[[noreturn]] void vHMeasureTask(void *pvParameters);
+[[noreturn]] void vHBallTrackTask(void *pvParameters);
 
 // 菜单任务只写请求，T2控制任务只执行电机控制，避免OLED刷屏打断循迹周期。
 static volatile bool t2TrackControlEnabled = false;
@@ -113,6 +117,14 @@ static void createApplicationTasks() {
 
 #if ENABLE_H_TRACK_CONTROL_TASK
     xTaskCreate(vHT2TrackControlTask, "T2TrackControl", 192, nullptr, 3, nullptr);
+#endif
+
+#if ENABLE_H_MEASURE_TASK
+    xTaskCreate(vHMeasureTask, "HMeasureTask", 192, nullptr, 3, nullptr);
+#endif
+
+#if ENABLE_H_BALL_TRACK_TASK
+    xTaskCreate(vHBallTrackTask, "HBallTrackTask", 192, nullptr, 3, nullptr);
 #endif
 }
 
@@ -200,6 +212,39 @@ static void createApplicationTasks() {
                 t2TrackFinished = true;
             }
         }
+        vTaskDelay(pdMS_TO_TICKS(10U));
+    }
+}
+
+[[noreturn]] void vHMeasureTask(void *pvParameters) {
+    (void) pvParameters;
+
+    constexpr float kMeasureSpeed = 300.0f;
+    constexpr uint8_t kMeasureLapCount = 4U;
+    constexpr uint8_t kMeasurePidId = 2U;
+
+    HTrackTask::init();
+
+    while (true) {
+        // 函数1：速度500、使用PID2，手动KEY1开始/KEY2结束每一圈，共测4圈。
+        HTrackTask::measureField(kMeasureSpeed,
+                                 kMeasureLapCount,
+                                 kMeasurePidId);
+        vTaskDelay(pdMS_TO_TICKS(10U));
+    }
+}
+
+[[noreturn]] void vHBallTrackTask(void *pvParameters) {
+    (void) pvParameters;
+
+    constexpr float kBallTrackSpeed = 300.0f;
+    constexpr uint8_t kBallTrackPidId = 2U;
+
+    HTrackTask::init();
+
+    while (true) {
+        // 问题4 A到B：速度500、带小球循迹PID2，KEY1开始，KEY2急停。
+        HTrackTask::trackWithBall(kBallTrackSpeed, kBallTrackPidId);
         vTaskDelay(pdMS_TO_TICKS(10U));
     }
 }
