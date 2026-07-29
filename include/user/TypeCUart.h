@@ -35,6 +35,12 @@ public:
 
     // 以十进制文本发送浮点数，decimals 指定小数位数。
     static void sendFloat(float value, uint8_t decimals = 2);
+
+    // 轮询接收一行文本，遇到回车或换行后返回 true；返回内容以 '\0' 结尾。
+    static bool receiveLine(char *buffer, uint16_t capacity);
+
+    // 轮询接收一个原始字节；收到返回 true，未收到返回 false。
+    static bool receiveByte(uint8_t *byte);
 };
 
 #endif // TISMARTCAR_TYPEC_UART_H

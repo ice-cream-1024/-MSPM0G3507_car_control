@@ -37,6 +37,9 @@ public:
     // 指定角度直线行驶。speed 是基础目标速度，单位：脉冲/秒 pps；targetAngle 是希望保持的 yaw 角，单位：度。
     static void straightWithAngle(float speed, float targetAngle);
 
+    // 按相对角度直线行驶。首次调用锁存当前 yaw；+30 表示右转 30 度，-30 表示左转 30 度。
+    static void straightWithRelativeAngle(float speed, float angleOffset);
+
     // 停车并复位速度 PID、角度 PID、循迹 PID 和本周期编码器脉冲。
     static void stop();
 

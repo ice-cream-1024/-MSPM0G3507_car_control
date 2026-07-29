@@ -189,22 +189,22 @@ bool SYSCFG_DL_SYSCTL_SYSPLL_init(void);
 #define PRINTF_BAUD_RATE                                                (115200)
 #define PRINTF_IBRD_4_MHZ_115200_BAUD                                        (2)
 #define PRINTF_FBRD_4_MHZ_115200_BAUD                                       (11)
-/* Defines for IMU */
-#define IMU_INST                                                           UART2
-#define IMU_INST_FREQUENCY                                               4000000
-#define IMU_INST_IRQHandler                                     UART2_IRQHandler
-#define IMU_INST_INT_IRQN                                         UART2_INT_IRQn
-#define GPIO_IMU_RX_PORT                                                   GPIOB
-#define GPIO_IMU_TX_PORT                                                   GPIOB
-#define GPIO_IMU_RX_PIN                                           DL_GPIO_PIN_16
-#define GPIO_IMU_TX_PIN                                           DL_GPIO_PIN_15
-#define GPIO_IMU_IOMUX_RX                                        (IOMUX_PINCM33)
-#define GPIO_IMU_IOMUX_TX                                        (IOMUX_PINCM32)
-#define GPIO_IMU_IOMUX_RX_FUNC                         IOMUX_PINCM33_PF_UART2_RX
-#define GPIO_IMU_IOMUX_TX_FUNC                         IOMUX_PINCM32_PF_UART2_TX
-#define IMU_BAUD_RATE                                                   (115200)
-#define IMU_IBRD_4_MHZ_115200_BAUD                                           (2)
-#define IMU_FBRD_4_MHZ_115200_BAUD                                          (11)
+/* Defines for ZDT_MOTOR */
+#define ZDT_MOTOR_INST                                                     UART2
+#define ZDT_MOTOR_INST_FREQUENCY                                         4000000
+#define ZDT_MOTOR_INST_IRQHandler                               UART2_IRQHandler
+#define ZDT_MOTOR_INST_INT_IRQN                                   UART2_INT_IRQn
+#define GPIO_ZDT_MOTOR_RX_PORT                                             GPIOB
+#define GPIO_ZDT_MOTOR_TX_PORT                                             GPIOB
+#define GPIO_ZDT_MOTOR_RX_PIN                                     DL_GPIO_PIN_16
+#define GPIO_ZDT_MOTOR_TX_PIN                                     DL_GPIO_PIN_15
+#define GPIO_ZDT_MOTOR_IOMUX_RX                                  (IOMUX_PINCM33)
+#define GPIO_ZDT_MOTOR_IOMUX_TX                                  (IOMUX_PINCM32)
+#define GPIO_ZDT_MOTOR_IOMUX_RX_FUNC                   IOMUX_PINCM33_PF_UART2_RX
+#define GPIO_ZDT_MOTOR_IOMUX_TX_FUNC                   IOMUX_PINCM32_PF_UART2_TX
+#define ZDT_MOTOR_BAUD_RATE                                             (115200)
+#define ZDT_MOTOR_IBRD_4_MHZ_115200_BAUD                                     (2)
+#define ZDT_MOTOR_FBRD_4_MHZ_115200_BAUD                                    (11)
 /* Defines for HOST */
 #define HOST_INST                                                          UART3
 #define HOST_INST_FREQUENCY                                              4000000
@@ -382,7 +382,7 @@ void SYSCFG_DL_Encoder_Count_init(void);
 void SYSCFG_DL_I2C_0_init(void);
 void SYSCFG_DL_I2C_1_init(void);
 void SYSCFG_DL_PRINTF_init(void);
-void SYSCFG_DL_IMU_init(void);
+void SYSCFG_DL_ZDT_MOTOR_init(void);
 void SYSCFG_DL_HOST_init(void);
 void SYSCFG_DL_Bluetooth_init(void);
 

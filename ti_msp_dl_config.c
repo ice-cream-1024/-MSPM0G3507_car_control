@@ -61,7 +61,7 @@ SYSCONFIG_WEAK void SYSCFG_DL_init(void)
     SYSCFG_DL_I2C_0_init();
     SYSCFG_DL_I2C_1_init();
     SYSCFG_DL_PRINTF_init();
-    SYSCFG_DL_IMU_init();
+    SYSCFG_DL_ZDT_MOTOR_init();
     SYSCFG_DL_HOST_init();
     SYSCFG_DL_Bluetooth_init();
     /* Ensure backup structures have no valid state */
@@ -109,7 +109,7 @@ SYSCONFIG_WEAK void SYSCFG_DL_initPower(void)
     DL_I2C_reset(I2C_0_INST);
     DL_I2C_reset(I2C_1_INST);
     DL_UART_Main_reset(PRINTF_INST);
-    DL_UART_Main_reset(IMU_INST);
+    DL_UART_Main_reset(ZDT_MOTOR_INST);
     DL_UART_Main_reset(HOST_INST);
     DL_UART_Main_reset(Bluetooth_INST);
 
@@ -122,7 +122,7 @@ SYSCONFIG_WEAK void SYSCFG_DL_initPower(void)
     DL_I2C_enablePower(I2C_0_INST);
     DL_I2C_enablePower(I2C_1_INST);
     DL_UART_Main_enablePower(PRINTF_INST);
-    DL_UART_Main_enablePower(IMU_INST);
+    DL_UART_Main_enablePower(ZDT_MOTOR_INST);
     DL_UART_Main_enablePower(HOST_INST);
     DL_UART_Main_enablePower(Bluetooth_INST);
     delay_cycles(POWER_STARTUP_DELAY);
@@ -168,9 +168,9 @@ SYSCONFIG_WEAK void SYSCFG_DL_GPIO_init(void)
     DL_GPIO_initPeripheralInputFunction(
         GPIO_PRINTF_IOMUX_RX, GPIO_PRINTF_IOMUX_RX_FUNC);
     DL_GPIO_initPeripheralOutputFunction(
-        GPIO_IMU_IOMUX_TX, GPIO_IMU_IOMUX_TX_FUNC);
+        GPIO_ZDT_MOTOR_IOMUX_TX, GPIO_ZDT_MOTOR_IOMUX_TX_FUNC);
     DL_GPIO_initPeripheralInputFunction(
-        GPIO_IMU_IOMUX_RX, GPIO_IMU_IOMUX_RX_FUNC);
+        GPIO_ZDT_MOTOR_IOMUX_RX, GPIO_ZDT_MOTOR_IOMUX_RX_FUNC);
     DL_GPIO_initPeripheralOutputFunction(
         GPIO_HOST_IOMUX_TX, GPIO_HOST_IOMUX_TX_FUNC);
     DL_GPIO_initPeripheralInputFunction(
@@ -700,12 +700,12 @@ SYSCONFIG_WEAK void SYSCFG_DL_PRINTF_init(void)
 
     DL_UART_Main_enable(PRINTF_INST);
 }
-static const DL_UART_Main_ClockConfig gIMUClockConfig = {
+static const DL_UART_Main_ClockConfig gZDT_MOTORClockConfig = {
     .clockSel    = DL_UART_MAIN_CLOCK_MFCLK,
     .divideRatio = DL_UART_MAIN_CLOCK_DIVIDE_RATIO_1
 };
 
-static const DL_UART_Main_Config gIMUConfig = {
+static const DL_UART_Main_Config gZDT_MOTORConfig = {
     .mode        = DL_UART_MAIN_MODE_NORMAL,
     .direction   = DL_UART_MAIN_DIRECTION_TX_RX,
     .flowControl = DL_UART_MAIN_FLOW_CONTROL_NONE,
@@ -714,26 +714,22 @@ static const DL_UART_Main_Config gIMUConfig = {
     .stopBits    = DL_UART_MAIN_STOP_BITS_ONE
 };
 
-SYSCONFIG_WEAK void SYSCFG_DL_IMU_init(void)
+SYSCONFIG_WEAK void SYSCFG_DL_ZDT_MOTOR_init(void)
 {
-    DL_UART_Main_setClockConfig(IMU_INST, (DL_UART_Main_ClockConfig *) &gIMUClockConfig);
+    DL_UART_Main_setClockConfig(ZDT_MOTOR_INST, (DL_UART_Main_ClockConfig *) &gZDT_MOTORClockConfig);
 
-    DL_UART_Main_init(IMU_INST, (DL_UART_Main_Config *) &gIMUConfig);
+    DL_UART_Main_init(ZDT_MOTOR_INST, (DL_UART_Main_Config *) &gZDT_MOTORConfig);
     /*
      * Configure baud rate by setting oversampling and baud rate divisors.
      *  Target baud rate: 115200
      *  Actual baud rate: 115107.91
      */
-    DL_UART_Main_setOversampling(IMU_INST, DL_UART_OVERSAMPLING_RATE_16X);
-    DL_UART_Main_setBaudRateDivisor(IMU_INST, IMU_IBRD_4_MHZ_115200_BAUD, IMU_FBRD_4_MHZ_115200_BAUD);
+    DL_UART_Main_setOversampling(ZDT_MOTOR_INST, DL_UART_OVERSAMPLING_RATE_16X);
+    DL_UART_Main_setBaudRateDivisor(ZDT_MOTOR_INST, ZDT_MOTOR_IBRD_4_MHZ_115200_BAUD, ZDT_MOTOR_FBRD_4_MHZ_115200_BAUD);
 
 
-    /* Configure Interrupts */
-    DL_UART_Main_enableInterrupt(IMU_INST,
-                                 DL_UART_MAIN_INTERRUPT_RX);
 
-
-    DL_UART_Main_enable(IMU_INST);
+    DL_UART_Main_enable(ZDT_MOTOR_INST);
 }
 static const DL_UART_Main_ClockConfig gHOSTClockConfig = {
     .clockSel    = DL_UART_MAIN_CLOCK_MFCLK,

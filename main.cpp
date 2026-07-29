@@ -2,6 +2,7 @@
 #include <FreeRTOS.h>
 #include <task.h>
 #include <cstdio>
+#include <cstdlib>
 
 /************* ???????? ************/
 
@@ -18,6 +19,7 @@
 #include <include/user/TuningConfig.h>
 #include <include/user/TypeCUart.h>
 #include <include/user/Ultrasonic.h>
+#include <include/user/ZdtStepper.h>
 
 /**************** ?????? ***************/
 
@@ -27,12 +29,18 @@
 #define ENABLE_KEY_TASK          1
 #define ENABLE_OLED_TASK         0
 #define ENABLE_ULTRASONIC_TASK   0
-#define ENABLE_CONTROL_TASK      1
+#define ENABLE_CONTROL_TASK      0
 #define ENABLE_ENCODER_BT_TASK   0
 #define ENABLE_ENCODER_BT_REPORT 0
-#define ENABLE_IMU_INIT          1
-#define ENABLE_IMU_TEST_TASK     1
+#define ENABLE_IMU_INIT          0
+#define ENABLE_IMU_TEST_TASK     0
 #define ENABLE_TYPEC_TEST_TASK   0
+#define ENABLE_ZDT_STEPPER_TASK  1
+#define ENABLE_ZDT_TEST_TASK     1
+#define ENABLE_ZDT_LOOPBACK_TASK 0
+#define ENABLE_ZDT_RAW_CAPTURE_TASK 0
+#define ENABLE_ZDT_TYPEC_COMMAND_TASK 0
+#define ENABLE_ZDT_BLUETOOTH_TASK 1
 
 /************ FreeRtos ????? ************/
 
@@ -47,6 +55,12 @@
 [[noreturn]] void vEncoderBluetoothTask(void *pvParameters);
 [[noreturn]] void vImuTestTask(void *pvParameters);
 [[noreturn]] void vTypeCUartTestTask(void *pvParameters);
+[[noreturn]] void vZdtStepperTask(void *pvParameters);
+[[noreturn]] void vZdtTestTask(void *pvParameters);
+[[noreturn]] void vZdtUartLoopbackTask(void *pvParameters);
+[[noreturn]] void vZdtRawCaptureTask(void *pvParameters);
+[[noreturn]] void vZdtTypeCCommandTask(void *pvParameters);
+[[noreturn]] void vZdtBluetoothTask(void *pvParameters);
 
 // Type-C 测试任务创建状态: 调试 vTypeCUartTestTask 是否成功创建
 static TaskHandle_t xTypeCUartTestTaskHandle = nullptr;
@@ -59,6 +73,7 @@ static void initUserModules() {
     Bluetooth::init();
     Oled::init();
     Ultrasonic::init();
+    ZdtStepper::init();
 
     // MotorControl::init() ??????? PID?????????????
     MotorControl::init();
@@ -123,6 +138,30 @@ static void createApplicationTasks() {
         xTaskCreate(vImuTestTask, "ImuTestTask", 512, nullptr, 1, nullptr);
     TypeCUart::sendLine(imuTaskResult == pdPASS ? "IMU_TASK_OK" : "IMU_TASK_FAIL");
 #endif
+
+#if ENABLE_ZDT_STEPPER_TASK
+    xTaskCreate(vZdtStepperTask, "ZdtStepperTask", 192, nullptr, 2, nullptr);
+#endif
+
+#if ENABLE_ZDT_TEST_TASK
+    xTaskCreate(vZdtTestTask, "ZdtTestTask", 256, nullptr, 1, nullptr);
+#endif
+
+#if ENABLE_ZDT_LOOPBACK_TASK
+    xTaskCreate(vZdtUartLoopbackTask, "ZdtLoopbackTask", 192, nullptr, 1, nullptr);
+#endif
+
+#if ENABLE_ZDT_RAW_CAPTURE_TASK
+    xTaskCreate(vZdtRawCaptureTask, "ZdtRawCaptureTask", 192, nullptr, 2, nullptr);
+#endif
+
+#if ENABLE_ZDT_TYPEC_COMMAND_TASK
+    xTaskCreate(vZdtTypeCCommandTask, "ZdtTypeCCommandTask", 256, nullptr, 2, nullptr);
+#endif
+
+#if ENABLE_ZDT_BLUETOOTH_TASK
+    xTaskCreate(vZdtBluetoothTask, "ZdtBluetoothTask", 192, nullptr, 2, nullptr);
+#endif
 }
 
 [[noreturn]] void vInitTask(void *pvParameters) {
@@ -162,7 +201,7 @@ static void createApplicationTasks() {
     (void) pvParameters;
 
     while (true) {
-        // 暂停绘图，只保留滑块回传，避免周期性 plot 数据占用蓝牙串口。
+        // 测试相对角度直行时关闭周期绘图，只保留滑块确认回包。
         Bluetooth::sendPendingSliderAck();
         vTaskDelay(pdMS_TO_TICKS(20));
     }
@@ -232,37 +271,21 @@ static void createApplicationTasks() {
     Motor::stop();
 
     uint8_t controlDivider = 0;
-    bool turnFinished = false;
-    float lastTargetAngle = Tuning::bluetoothSlider8;
-
     while (true) {
-        // 编码器已改为 GPIO 中断计数，角度控制每20ms运行一次。
+        // 编码器已改为 GPIO 中断计数，相对角度直行控制每20ms运行一次。
         ++controlDivider;
         if (controlDivider >= 20U) {
             controlDivider = 0;
 
-            const float targetAngle = Tuning::bluetoothSlider8;
-            const float targetSpeed = Tuning::bluetoothSlider7;
-
-            // 目标角度改变后，必须重新执行函数1，避免直接带着旧姿态进入直行。
-            if (targetAngle != lastTargetAngle) {
-                lastTargetAngle = targetAngle;
-                turnFinished = false;
-                MotorControl::stop();
-            }
-
-            // 滑块1/2/3只调整函数2：固定角度直行 PID。
+            // 当前只测试相对角度直行：滑块1/2/3对应直行角度 PID。
             straightJiaoduPid.Kp = Tuning::bluetoothSlider1;
             straightJiaoduPid.Ki = Tuning::bluetoothSlider2;
             straightJiaoduPid.Kd = Tuning::bluetoothSlider3;
 
-            if (!turnFinished) {
-                // 函数1：先原地转到滑块8指定的目标Yaw角度。
-                turnFinished = MotorControl::turnToAngle(targetAngle);
-            } else {
-                // 函数2：函数1完成后，以滑块7速度保持目标Yaw直行。
-                MotorControl::straightWithAngle(targetSpeed, targetAngle);
-            }
+            // 滑块4是目标速度，滑块5是相对角度：正数右转，负数左转。
+            MotorControl::straightWithRelativeAngle(
+                Tuning::bluetoothSlider4,
+                Tuning::bluetoothSlider5);
         }
 
         vTaskDelay(pdMS_TO_TICKS(1));
@@ -307,10 +330,331 @@ static void createApplicationTasks() {
 [[noreturn]] void vImuTestTask(void *pvParameters) {
     (void) pvParameters;
 
+    uint8_t outputDivider = 0U;
+
     while (true) {
-        // 保留姿态解算，不再通过 Type-C 周期性发送调试文本，避免占用 CPU 影响蓝牙接收。
         Imu::update();
+        ++outputDivider;
+
+        // IMU 以 5ms 周期解算；Type-C 仅低频输出 yaw，避免阻塞蓝牙任务。
+        if (outputDivider >= 20U) {
+            outputDivider = 0U;
+            char yawText[24];
+            std::snprintf(yawText, sizeof(yawText), "yaw:%.2f", Imu::yaw());
+            TypeCUart::sendLine(yawText);
+        }
+
         vTaskDelay(pdMS_TO_TICKS(5));
+    }
+}
+
+[[noreturn]] void vZdtStepperTask(void *pvParameters) {
+    (void) pvParameters;
+
+    while (true) {
+        ZdtStepper::inject();
+        vTaskDelay(pdMS_TO_TICKS(1));
+    }
+}
+
+static const char *zdtErrorText(const ZdtStepperError error) {
+    switch (error) {
+        case ZdtStepperError::None:
+            return "NONE";
+        case ZdtStepperError::Timeout:
+            return "TIMEOUT";
+        case ZdtStepperError::ParameterError:
+            return "PARAMETER_OR_PROTECTION";
+        case ZdtStepperError::FrameError:
+            return "FRAME";
+        case ZdtStepperError::MotorProtection:
+            return "MOTOR_PROTECTION";
+        case ZdtStepperError::NotConfigured:
+            return "NOT_CONFIGURED";
+        default:
+            return "UNKNOWN";
+    }
+}
+
+static void sendZdtHexFrame(const char *label, const uint8_t *frame,
+                            const uint8_t length) {
+    static constexpr char kHex[] = "0123456789ABCDEF";
+    TypeCUart::send(label);
+    for (uint8_t i = 0U; i < length; ++i) {
+        TypeCUart::send(i == 0U ? "" : " ");
+        char byteText[3] = {
+            kHex[(frame[i] >> 4U) & 0x0FU],
+            kHex[frame[i] & 0x0FU],
+            '\0'
+        };
+        TypeCUart::send(byteText);
+    }
+}
+
+[[noreturn]] void vZdtUartLoopbackTask(void *pvParameters) {
+    (void) pvParameters;
+
+    static constexpr uint8_t kTestFrame[] = {0x55U, 0xAAU, 0x01U, 0xF3U, 0x6BU};
+
+    while (true) {
+        uint8_t discarded = 0U;
+        while (DL_UART_receiveDataCheck(ZDT_MOTOR_INST, &discarded)) {
+            // 清理上一轮残留数据，保证本轮只检查当前发送帧的回环结果。
+        }
+
+        uint8_t received[sizeof(kTestFrame)]{};
+        uint8_t receivedLength = 0U;
+        for (const uint8_t expectedByte : kTestFrame) {
+            DL_UART_transmitDataBlocking(ZDT_MOTOR_INST, expectedByte);
+
+            const TickType_t deadline =
+                xTaskGetTickCount() + pdMS_TO_TICKS(10U);
+            uint8_t receivedByte = 0U;
+            bool receivedOne = false;
+            while (xTaskGetTickCount() < deadline) {
+                if (DL_UART_receiveDataCheck(ZDT_MOTOR_INST, &receivedByte)) {
+                    receivedOne = true;
+                    break;
+                }
+                taskYIELD();
+            }
+
+            if (!receivedOne) {
+                break;
+            }
+            received[receivedLength++] = receivedByte;
+        }
+
+        bool matched = receivedLength == sizeof(kTestFrame);
+        for (uint8_t i = 0U; matched && i < receivedLength; ++i) {
+            matched = received[i] == kTestFrame[i];
+        }
+
+        TypeCUart::send("UART2_LOOP ");
+        sendZdtHexFrame("tx=", kTestFrame, sizeof(kTestFrame));
+        TypeCUart::send(" ");
+        sendZdtHexFrame("rx=", received, receivedLength);
+        TypeCUart::send(" len=");
+        TypeCUart::sendInt(receivedLength);
+        TypeCUart::send(" result=");
+        TypeCUart::sendLine(matched ? "PASS" : "FAIL");
+
+        vTaskDelay(pdMS_TO_TICKS(1000U));
+    }
+}
+
+[[noreturn]] void vZdtRawCaptureTask(void *pvParameters) {
+    (void) pvParameters;
+
+    static constexpr uint8_t kEnableFrame[] = {
+        0x01U, 0xF3U, 0xABU, 0x01U, 0x00U, 0x6BU
+    };
+    static constexpr uint8_t kFastConfigFrame[] = {
+        0x01U, 0xF1U, 0x00U, 0x1EU, 0x64U, 0x01U, 0x00U, 0x6BU
+    };
+    static constexpr uint8_t kReadPositionFrame[] = {0x01U, 0x36U, 0x6BU};
+    struct RawCommand {
+        const char *name;
+        const uint8_t *frame;
+        uint8_t length;
+    };
+    static constexpr RawCommand kCommands[] = {
+        {"F3", kEnableFrame, sizeof(kEnableFrame)},
+        {"F1", kFastConfigFrame, sizeof(kFastConfigFrame)},
+        {"36", kReadPositionFrame, sizeof(kReadPositionFrame)}
+    };
+    static constexpr uint8_t kCaptureLength = 32U;
+    uint8_t commandIndex = 0U;
+
+    while (true) {
+        const RawCommand &command = kCommands[commandIndex];
+        ++commandIndex;
+        if (commandIndex >= (sizeof(kCommands) / sizeof(kCommands[0]))) {
+            commandIndex = 0U;
+        }
+
+        uint8_t discarded = 0U;
+        while (DL_UART_receiveDataCheck(ZDT_MOTOR_INST, &discarded)) {
+            // 清理上一轮残留数据，保证本轮只分析当前命令的返回。
+        }
+
+        for (uint8_t i = 0U; i < command.length; ++i) {
+            DL_UART_transmitDataBlocking(ZDT_MOTOR_INST, command.frame[i]);
+        }
+
+        uint8_t received[kCaptureLength]{};
+        uint8_t receivedLength = 0U;
+        const TickType_t deadline =
+            xTaskGetTickCount() + pdMS_TO_TICKS(20U);
+
+        while (xTaskGetTickCount() < deadline) {
+            uint8_t byte = 0U;
+            if (DL_UART_receiveDataCheck(ZDT_MOTOR_INST, &byte)) {
+                if (receivedLength < kCaptureLength) {
+                    received[receivedLength++] = byte;
+                }
+            } else {
+                taskYIELD();
+            }
+        }
+
+        TypeCUart::send("ZDT_RAW cmd=");
+        TypeCUart::send(command.name);
+        TypeCUart::send(" ");
+        sendZdtHexFrame("tx=", command.frame, command.length);
+        TypeCUart::send(" ");
+        sendZdtHexFrame("rx=", received, receivedLength);
+        TypeCUart::send(" len=");
+        TypeCUart::sendInt(receivedLength);
+        TypeCUart::sendLine("");
+
+        vTaskDelay(pdMS_TO_TICKS(1000U));
+    }
+}
+
+static void applyTypeCAngle(const float angle) {
+    const ZdtStepperState state = ZdtStepper::getState();
+    if (!state.online || !state.configured) {
+        TypeCUart::sendLine("ZDT_TARGET_NOT_READY");
+    } else if (ZdtStepper::setAngle(angle)) {
+        TypeCUart::send("ZDT_TARGET=");
+        TypeCUart::sendFloat(angle, 2);
+        TypeCUart::sendLine("deg");
+    } else {
+        TypeCUart::sendLine("ZDT_TARGET_REJECTED");
+    }
+}
+
+[[noreturn]] void vZdtTypeCCommandTask(void *pvParameters) {
+    (void) pvParameters;
+
+    while (true) {
+        uint8_t byte = 0U;
+        while (TypeCUart::receiveByte(&byte)) {
+            if (byte >= static_cast<uint8_t>('0') &&
+                byte <= static_cast<uint8_t>('9')) {
+                // 单字节调试命令：发送字符 1 就设置目标 1°，发送 2 就设置目标 2°。
+                applyTypeCAngle(static_cast<float>(byte - static_cast<uint8_t>('0')));
+            }
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(1U));
+    }
+}
+
+[[noreturn]] void vZdtBluetoothTask(void *pvParameters) {
+    (void) pvParameters;
+
+    // 当前 ZDT 测试使用蓝牙滑块5作为绝对目标角度，单位为度。
+    float lastObservedAngle = Tuning::bluetoothSlider5;
+    bool targetPending = false;
+
+    while (true) {
+        const float targetAngle = Tuning::bluetoothSlider5;
+        if (targetAngle != lastObservedAngle) {
+            lastObservedAngle = targetAngle;
+            targetPending = true;
+        }
+
+        if (targetPending) {
+            const ZdtStepperState state = ZdtStepper::getState();
+            if (state.online && state.configured &&
+                ZdtStepper::setAngle(targetAngle)) {
+                TypeCUart::send("ZDT_BT_TARGET=");
+                TypeCUart::sendFloat(targetAngle, 2);
+                TypeCUart::sendLine("deg");
+                targetPending = false;
+            }
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(1U));
+    }
+}
+
+static void sendZdtStatus() {
+    const ZdtStepperState state = ZdtStepper::getState();
+    TypeCUart::send("ZDT online=");
+    TypeCUart::sendInt(state.online ? 1 : 0);
+    TypeCUart::send(" enabled=");
+    TypeCUart::sendInt(state.enabled ? 1 : 0);
+    TypeCUart::send(" configured=");
+    TypeCUart::sendInt(state.configured ? 1 : 0);
+    TypeCUart::send(" target=");
+    TypeCUart::sendFloat(state.targetAngleDeg, 2);
+    TypeCUart::send(" actual=");
+    TypeCUart::sendFloat(state.actualAngleDeg, 2);
+    TypeCUart::send(" error=");
+    TypeCUart::send(" ");
+    TypeCUart::send(zdtErrorText(state.lastError));
+    TypeCUart::send(" frameErrors=");
+    TypeCUart::sendInt(static_cast<int32_t>(state.frameErrorCount));
+    TypeCUart::send(" rxOverflows=");
+    TypeCUart::sendInt(static_cast<int32_t>(state.rxOverflowCount));
+    TypeCUart::send(" ");
+    sendZdtHexFrame("tx=", state.lastTxFrame, state.lastTxLength);
+    TypeCUart::send(" ");
+    sendZdtHexFrame("rx=", state.lastRxFrame, state.lastRxLength);
+    TypeCUart::sendLine("");
+}
+
+static bool zdtReady() {
+    const ZdtStepperState state = ZdtStepper::getState();
+    return state.online && state.configured;
+}
+
+[[noreturn]] void vZdtTestTask(void *pvParameters) {
+    (void) pvParameters;
+
+    bool previousKey3 = false;
+    bool previousKey4 = false;
+    uint8_t angleStep = 0U;
+    TickType_t nextStatusTick = 0U;
+    constexpr float kTestAngles[] = {1.0f, 0.0f, -1.0f, 0.0f};
+
+    while (true) {
+        const bool key3 = Key::isDown(KEY3);
+        const bool key4 = Key::isDown(KEY4);
+
+        if (key3 && !previousKey3) {
+            if (zdtReady()) {
+                ZdtStepper::setCurrentPositionZero();
+                angleStep = 0U;
+                TypeCUart::sendLine("ZDT_ZERO_REQUEST");
+            } else {
+                TypeCUart::sendLine("ZDT_ZERO_NOT_READY");
+            }
+        }
+
+        if (key4 && !previousKey4) {
+            if (zdtReady()) {
+                const float targetAngle = kTestAngles[angleStep];
+                ++angleStep;
+                if (angleStep >= (sizeof(kTestAngles) / sizeof(kTestAngles[0]))) {
+                    angleStep = 0U;
+                }
+
+                if (ZdtStepper::setAngle(targetAngle)) {
+                    TypeCUart::send("ZDT_TARGET=");
+                    TypeCUart::sendFloat(targetAngle, 2);
+                    TypeCUart::sendLine("deg");
+                } else {
+                    TypeCUart::sendLine("ZDT_TARGET_REJECTED");
+                }
+            } else {
+                TypeCUart::sendLine("ZDT_TARGET_NOT_READY");
+            }
+        }
+
+        previousKey3 = key3;
+        previousKey4 = key4;
+
+        const TickType_t now = xTaskGetTickCount();
+        if (now >= nextStatusTick) {
+            sendZdtStatus();
+            nextStatusTick = now + pdMS_TO_TICKS(500U);
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(10U));
     }
 }
 

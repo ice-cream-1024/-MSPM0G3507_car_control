@@ -43,7 +43,7 @@
 #define TRACKER_WEIGHT_8                      -7.0f
 
 /* 指定角度转向 / 指定角度直行的 yaw 角度 PID。 */
-#define ANGLE_PID_KP                           15.0
+#define ANGLE_PID_KP                           30.0
 #define ANGLE_PID_KI                           0.0
 #define ANGLE_PID_KD                           1.5
 
@@ -64,22 +64,34 @@
 /* 超声波避障阈值，单位 cm。当前 Ultrasonic 只负责测距，控制逻辑后面再接。 */
 #define ULTRASONIC_STOP_DISTANCE_CM            15.0f
 
+/* ZDT X42S 串口步进电机参数。实际接入前必须确认通信板、固件和电机菜单配置。 */
+#define ZDT_STEPPER_ADDRESS                    0x01U
+#define ZDT_STEPPER_MICROSTEP                  16U
+#define ZDT_STEPPER_FULL_STEPS                 200U
+#define ZDT_STEPPER_SPEED_RPM                  30U
+#define ZDT_STEPPER_ACCELERATION               100U
+
+/* 横梁角度到电机角度的机械换算，只在一个地方处理方向和传动比。 */
+#define ZDT_BEAM_TRANSMISSION_RATIO            1.0f
+#define ZDT_BEAM_DIRECTION_SIGN                1.0f
+#define ZDT_BEAM_ZERO_OFFSET_DEG               0.0f
+
 #ifdef __cplusplus
 namespace Tuning {
 
-/* 来自蓝牙包 [slider,1,数值]：函数2角度 PID 的 Kp。 */
+/* 来自蓝牙包 [slider,1,数值]：相对角度直行 PID 的 Kp。 */
 inline float bluetoothSlider1 = STRAIGHT_ANGLE_PID_KP;
 
-/* 来自蓝牙包 [slider,2,数值]：函数2角度 PID 的 Ki。 */
+/* 来自蓝牙包 [slider,2,数值]：相对角度直行 PID 的 Ki。 */
 inline float bluetoothSlider2 = STRAIGHT_ANGLE_PID_KI;
 
-/* 来自蓝牙包 [slider,3,数值]：函数2角度 PID 的 Kd。 */
+/* 来自蓝牙包 [slider,3,数值]：相对角度直行 PID 的 Kd。 */
 inline float bluetoothSlider3 = STRAIGHT_ANGLE_PID_KD;
 
-/* 来自蓝牙包 [slider,4,数值]：只保存数值本身。 */
+/* 来自蓝牙包 [slider,4,数值]：相对角度直行目标速度，单位：脉冲/秒 pps。 */
 inline float bluetoothSlider4 = 0.0f;
 
-/* 来自蓝牙包 [slider,5,数值]：只保存数值本身。 */
+/* 来自蓝牙包 [slider,5,数值]：相对角度，正数右转，负数左转，单位：度。 */
 inline float bluetoothSlider5 = 0.0f;
 
 /* 来自蓝牙包 [slider,6,数值]：只保存数值本身。 */

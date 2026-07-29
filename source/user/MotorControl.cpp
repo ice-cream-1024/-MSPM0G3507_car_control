@@ -12,6 +12,9 @@ constexpr uint32_t SPEED_SAMPLE_PERIOD_MS = 20U;
 constexpr double SPEED_PID_OUTPUT_LIMIT = 9000.0;
 bool rightPidModeInitialized = false;
 bool rightPidReverseMode = false;
+bool relativeAngleInitialized = false;
+float relativeAngleCommand = 0.0f;
+float relativeAngleTarget = 0.0f;
 
 float absFloat(const float value) {
     return value >= 0.0f ? value : -value;
@@ -81,6 +84,9 @@ void MotorControl::init() {
     Pid_Init();
     rightPidModeInitialized = false;
     rightPidReverseMode = false;
+    relativeAngleInitialized = false;
+    relativeAngleCommand = 0.0f;
+    relativeAngleTarget = 0.0f;
     Motor::init();
     Encoder::init();
     Tracker::init();
@@ -145,7 +151,32 @@ void MotorControl::straightWithAngle(const float speed, const float targetAngle)
     moveByTargetSpeed(leftTargetSpeed, rightTargetSpeed);
 }
 
+void MotorControl::straightWithRelativeAngle(const float speed, const float angleOffset) {
+    if (speed == 0.0f) {
+        stop();
+        return;
+    }
+
+    // 只在首次调用或相对角度改变时建立新目标，避免目标角度随当前 yaw 移动。
+    if (!relativeAngleInitialized || absFloat(angleOffset - relativeAngleCommand) > 0.001f) {
+        relativeAngleCommand = angleOffset;
+        relativeAngleTarget = Imu::yaw() + angleOffset;
+        if (relativeAngleTarget > 180.0f) {
+            relativeAngleTarget -= 360.0f;
+        } else if (relativeAngleTarget < -180.0f) {
+            relativeAngleTarget += 360.0f;
+        }
+        relativeAngleInitialized = true;
+        PID_Reset(&straightJiaoduPid);
+    }
+
+    straightWithAngle(speed, relativeAngleTarget);
+}
+
 void MotorControl::stop() {
+    relativeAngleInitialized = false;
+    relativeAngleCommand = 0.0f;
+    relativeAngleTarget = 0.0f;
     PID_Reset(&EncoderLPid);
     PID_Reset(&EncoderRPid);
     PID_Reset(&jiaoduPid);
