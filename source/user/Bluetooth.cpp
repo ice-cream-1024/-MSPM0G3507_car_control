@@ -15,6 +15,8 @@ bool receiving = false;
 char pendingSliderValue[24] = {};
 uint8_t pendingSliderIndex = 0;
 volatile bool pendingSliderAck = false;
+TickType_t lastSliderAckTick = 0U;
+constexpr TickType_t kSliderAckIntervalTicks = pdMS_TO_TICKS(50U);
 
 char *trim(char *text)
 {
@@ -113,6 +115,7 @@ void Bluetooth::init()
 {
     rxIndex = 0;
     receiving = false;
+    lastSliderAckTick = 0U;
 
     uint8_t ch;
     while (DL_UART_receiveDataCheck(Bluetooth_INST, &ch)) {
@@ -126,6 +129,11 @@ void Bluetooth::inject()
 
 void Bluetooth::sendPendingSliderAck()
 {
+    const TickType_t now = xTaskGetTickCount();
+    if ((now - lastSliderAckTick) < kSliderAckIntervalTicks) {
+        return;
+    }
+
     char value[sizeof(pendingSliderValue)] = {};
     uint8_t index = 0;
     bool hasPendingAck = false;
@@ -141,6 +149,7 @@ void Bluetooth::sendPendingSliderAck()
     taskEXIT_CRITICAL();
 
     if (hasPendingAck) {
+        lastSliderAckTick = now;
         char ack[40];
         std::snprintf(ack, sizeof(ack), "S%u:%s", static_cast<unsigned>(index), value);
         sendLine(ack);

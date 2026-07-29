@@ -100,7 +100,9 @@ static void createApplicationTasks() {
 #endif
 
 #if ENABLE_BLUETOOTH_TASK
-    xTaskCreate(vBluetoothTask, "BluetoothTask", 160, nullptr, 2, nullptr);
+    // 蓝牙发送使用阻塞式 UART，不能压住 LED 和其他实时任务。
+    // 滑块解析使用 strtof，需要比按键解析更大的任务栈。
+    xTaskCreate(vBluetoothTask, "BluetoothTask", 512, nullptr, 1, nullptr);
 #endif
 
 #if ENABLE_DEBUG_TASK
@@ -160,7 +162,8 @@ static void createApplicationTasks() {
 #endif
 
 #if ENABLE_ZDT_BLUETOOTH_TASK
-    xTaskCreate(vZdtBluetoothTask, "ZdtBluetoothTask", 192, nullptr, 2, nullptr);
+    // 只负责搬运蓝牙目标值，不在高优先级任务中阻塞发送 Type-C 文本。
+    xTaskCreate(vZdtBluetoothTask, "ZdtBluetoothTask", 256, nullptr, 1, nullptr);
 #endif
 }
 
@@ -193,6 +196,8 @@ static void createApplicationTasks() {
 
     while (true) {
         Bluetooth::process();
+        // 滑块解析后异步回传确认，避免依赖已关闭的 DebugTask。
+        Bluetooth::sendPendingSliderAck();
         vTaskDelay(pdMS_TO_TICKS(1));
     }
 }
@@ -201,8 +206,6 @@ static void createApplicationTasks() {
     (void) pvParameters;
 
     while (true) {
-        // 测试相对角度直行时关闭周期绘图，只保留滑块确认回包。
-        Bluetooth::sendPendingSliderAck();
         vTaskDelay(pdMS_TO_TICKS(20));
     }
 }
@@ -450,7 +453,7 @@ static void sendZdtHexFrame(const char *label, const uint8_t *frame,
         0x01U, 0xF3U, 0xABU, 0x01U, 0x00U, 0x6BU
     };
     static constexpr uint8_t kFastConfigFrame[] = {
-        0x01U, 0xF1U, 0x00U, 0x1EU, 0x64U, 0x01U, 0x00U, 0x6BU
+        0x01U, 0xF1U, 0x00U, 0x1EU, 0x64U, 0x00U, 0x00U, 0x6BU
     };
     static constexpr uint8_t kReadPositionFrame[] = {0x01U, 0x36U, 0x6BU};
     struct RawCommand {
@@ -560,9 +563,6 @@ static void applyTypeCAngle(const float angle) {
             const ZdtStepperState state = ZdtStepper::getState();
             if (state.online && state.configured &&
                 ZdtStepper::setAngle(targetAngle)) {
-                TypeCUart::send("ZDT_BT_TARGET=");
-                TypeCUart::sendFloat(targetAngle, 2);
-                TypeCUart::sendLine("deg");
                 targetPending = false;
             }
         }
@@ -590,6 +590,21 @@ static void sendZdtStatus() {
     TypeCUart::sendInt(static_cast<int32_t>(state.frameErrorCount));
     TypeCUart::send(" rxOverflows=");
     TypeCUart::sendInt(static_cast<int32_t>(state.rxOverflowCount));
+    TypeCUart::send(" ");
+    sendZdtHexFrame("posTx=", state.lastPositionTxFrame,
+                    state.lastPositionTxLength);
+    TypeCUart::send(" posAck=");
+    if (state.lastPositionResponse == 0xFFU) {
+        TypeCUart::send("--");
+    } else {
+        static constexpr char kHex[] = "0123456789ABCDEF";
+        char responseText[3] = {
+            kHex[(state.lastPositionResponse >> 4U) & 0x0FU],
+            kHex[state.lastPositionResponse & 0x0FU],
+            '\0'
+        };
+        TypeCUart::send(responseText);
+    }
     TypeCUart::send(" ");
     sendZdtHexFrame("tx=", state.lastTxFrame, state.lastTxLength);
     TypeCUart::send(" ");

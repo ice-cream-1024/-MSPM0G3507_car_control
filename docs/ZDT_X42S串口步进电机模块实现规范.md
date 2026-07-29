@@ -63,7 +63,7 @@ ZDT_XS系列第二代闭环步进电机资料\
 注意：
 
 - Python 例程包含普通 `0xFD` 位置命令，但没有完整体现 V2.0.0 新增的快速位置模式。
-- 快速位置模式应以新版手册中的 `0xF1 + 0xFC` 命令为准。
+- X42S V2.0.0 及以上固件的位置控制使用快速位置模式：先用 `0xF1` 配置速度/加速度，再用 `0xFC` 发送本次相对脉冲数。
 - 默认使用 Emm 固件和固定 `0x6B` 校验协议，不使用 Modbus RTU。
 
 ## 3. 硬件接线
@@ -135,7 +135,7 @@ source/user/ZdtStepper.cpp
 - 串口接收缓冲和返回帧解析。
 - 电机使能、停止和当前位置清零。
 - 快速位置模式参数配置。
-- 横梁角度到电机脉冲位置的转换。
+- 横梁角度到电机 `0.1°` 位置单位的转换。
 - 保存通信状态、实际角度和最后一次错误。
 
 `ZdtStepper` 不负责：
@@ -225,7 +225,7 @@ public:
 
 接口名称可以根据现有代码风格微调，但以下约束不能改变：
 
-- 上层只传角度，不传协议脉冲。
+- 上层只传角度，不传协议位置单位。
 - 上层不直接拼串口帧。
 - `init()` 不产生运动。
 - `setAngle()` 表示相对横梁水平零点的绝对角度。
@@ -316,75 +316,72 @@ constexpr uint8_t CHECK_BYTE = 0x6BU;
 [地址] [F1] [速度高] [速度低] [加速度] [运动模式] [同步] [6B]
 ```
 
-本项目必须使用绝对位置模式：
+本项目的 `FC` 实现使用相对位置模式。软件层虽然保存横梁的绝对目标角度，但发送给电机时必须把目标角度转换成“相对上一次已发送目标的脉冲增量”，因此 F1 必须选择相对位置模式：
 
 ```text
-运动模式 = 01
+运动模式 = 00
 同步标志 = 00
 ```
 
-示例：地址 1、30 RPM、加速度 100、绝对位置、立即执行：
+示例：地址 1、30 RPM、加速度 100、相对位置、立即执行：
 
 ```text
-01 F1 00 1E 64 01 00 6B
+01 F1 00 1E 64 00 00 6B
 ```
 
 快速位置参数在上电后配置一次即可。电机重启、通信恢复或参数变化后必须重新配置。
 
-### 8.4 快速目标位置
+### 8.4 快速位置模式
 
 帧格式：
 
 ```text
-[地址] [FC] [位置3] [位置2] [位置1] [位置0] [6B]
+[地址] [FC] [脉冲3] [脉冲2] [脉冲1] [脉冲0] [6B]
 ```
 
-位置是有符号 `int32_t`，高字节在前。
+其中：
 
-默认 1.8° 电机每圈 200 个整步。脉冲换算：
+- `脉冲`：有符号 `int32_t`，大端序编码；正数和负数分别表示两个方向的相对运动。
+- `0xFC` 本身不携带绝对角度，也不携带速度参数；速度和加速度由前面的 `0xF1` 配置决定。
+
+软件层仍然保存一个绝对目标角度，但发送时必须计算“本次目标脉冲 - 上次已发送目标脉冲”的差值：
 
 ```cpp
-constexpr int32_t pulsesPerRevolution =
-    ZDT_STEPPER_FULL_STEPS * ZDT_STEPPER_MICROSTEP;
-
 const float motorAngleDeg =
     angleDeg * ZDT_BEAM_TRANSMISSION_RATIO *
     ZDT_BEAM_DIRECTION_SIGN +
     ZDT_BEAM_ZERO_OFFSET_DEG;
 
-const int32_t targetPulse = static_cast<int32_t>(
-    motorAngleDeg * static_cast<float>(pulsesPerRevolution) / 360.0f);
+constexpr int32_t pulsesPerRevolution =
+    ZDT_STEPPER_FULL_STEPS * ZDT_STEPPER_MICROSTEP;
+
+const int32_t targetPulse = roundToInt(
+    motorAngleDeg * pulsesPerRevolution / 360.0f);
+const int32_t deltaPulse = targetPulse - lastSentTargetPulse;
 ```
 
-必须用正确的四舍五入方式，不能简单截断后造成正负小角度不对称。
-
-当前代码默认使用 16 细分，必须与电机菜单中的 `MStep` 完全一致。
-如果以后把电机设置为 256 细分，必须同步把宏改为 `256U`，不能只改其中一处。
-
-以 256 细分为例：
+必须对正负数分别四舍五入，不能简单截断。当前项目按 `200` 步/转、`16` 细分计算，即 `3200` 脉冲/转。示例：
 
 ```text
-每圈脉冲数 = 200 × 256 = 51200
-每度脉冲数 = 51200 ÷ 360 ≈ 142.222
-+5°         ≈ +711 脉冲
--5°         ≈ -711 脉冲
++2°         -> 约 +18 脉冲
+-2°         -> 约 -18 脉冲
+38° -> 40°  -> 发送约 +18 脉冲
+40° -> 38°  -> 发送约 -18 脉冲
 ```
 
 打包示例：
 
 ```cpp
-const uint32_t raw = static_cast<uint32_t>(targetPulse);
-
 frame[0] = ZDT_STEPPER_ADDRESS;
 frame[1] = 0xFCU;
-frame[2] = static_cast<uint8_t>((raw >> 24) & 0xFFU);
-frame[3] = static_cast<uint8_t>((raw >> 16) & 0xFFU);
-frame[4] = static_cast<uint8_t>((raw >> 8) & 0xFFU);
-frame[5] = static_cast<uint8_t>(raw & 0xFFU);
+frame[2] = static_cast<uint8_t>(deltaPulse >> 24U);
+frame[3] = static_cast<uint8_t>(deltaPulse >> 16U);
+frame[4] = static_cast<uint8_t>(deltaPulse >> 8U);
+frame[5] = static_cast<uint8_t>(deltaPulse);
 frame[6] = 0x6BU;
 ```
 
-禁止使用相对位置模式连续更新角度。相对位置命令会不断累计，最终把横梁转出机械范围。
+`0xFC` 是相对脉冲命令，因此不能把绝对目标脉冲直接放进帧中，否则每次更新都会重复转动一整段距离。软件必须维护 `lastSentTargetPulse`，只发送目标差值；目标不变时不重复发送。
 
 ### 8.5 立即停止
 
@@ -408,9 +405,10 @@ frame[6] = 0x6BU;
 [地址] [36] [符号] [位置3] [位置2] [位置1] [位置0] [6B]
 ```
 
-编码器角度换算：
+实时位置角度换算：
 
 ```cpp
+// Emm固件的0x36返回编码器角度计数，65536计数对应一圈。
 actualAngleDeg = rawPosition * 360.0f / 65536.0f;
 
 if (sign != 0U) {
@@ -635,7 +633,7 @@ KEY3 只能在横梁已经机械调平时按下。KEY4 只有在 Type-C 状态�
 ```text
 速度       30 RPM
 加速度     100
-运动模式   绝对位置
+运动模式   相对位置
 ```
 
 ### 阶段 C：连接机械结构
@@ -691,7 +689,7 @@ AI 实现时禁止：
 4. 未重新核对就占用预留给 K230 的 UART3。
 5. 把二进制协议当文本协议处理。
 6. 在 `main.cpp` 中直接拼 `0xF1`、`0xFC` 帧。
-7. 每 20ms 使用相对位置命令。
+7. 把绝对目标脉冲直接当作 `0xFC` 的相对脉冲发送。
 8. 上电无条件清零。
 9. 在初始化函数中让电机运动。
 10. 在高优先级任务里永久阻塞等待串口返回。
@@ -712,7 +710,8 @@ AI 实现时禁止：
 [ ] UART2 引脚和波特率正确
 [ ] ZdtStepper.h 接口具有完整中文注释
 [ ] ZdtStepper.cpp 隐藏所有协议细节
-[ ] 使用 F1 + FC 快速绝对位置模式
+[ ] 使用 F1 + FC 快速位置模式
+[ ] FC 发送目标差值脉冲，而不是绝对脉冲
 [ ] RX 使用固定缓冲区和确定性状态机
 [ ] FreeRTOS 任务不会堆积旧角度命令
 [ ] init() 不产生运动

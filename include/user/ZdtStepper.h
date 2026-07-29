@@ -25,6 +25,9 @@ struct ZdtStepperState {
     uint8_t lastTxFrame[8];
     uint8_t lastRxLength;
     uint8_t lastRxFrame[8];
+    uint8_t lastPositionTxLength;
+    uint8_t lastPositionTxFrame[12];
+    uint8_t lastPositionResponse;
     uint32_t frameErrorCount;
     uint32_t rxOverflowCount;
 };
