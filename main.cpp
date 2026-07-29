@@ -18,19 +18,21 @@
 #include <include/user/TuningConfig.h>
 #include <include/user/TypeCUart.h>
 #include <include/user/Ultrasonic.h>
+#include <include/user/HTaskMenu.h>
 
 /**************** ?????? ***************/
 
-#define ENABLE_LED_TASK          1
-#define ENABLE_BLUETOOTH_TASK    1
-#define ENABLE_DEBUG_TASK        1
-#define ENABLE_KEY_TASK          1
+#define ENABLE_LED_TASK          0
+#define ENABLE_BLUETOOTH_TASK    0
+#define ENABLE_DEBUG_TASK        0
+#define ENABLE_KEY_TASK          0
 #define ENABLE_OLED_TASK         0
 #define ENABLE_ULTRASONIC_TASK   0
-#define ENABLE_CONTROL_TASK      1
+#define ENABLE_CONTROL_TASK      0
 #define ENABLE_ENCODER_BT_TASK   0
 #define ENABLE_ENCODER_BT_REPORT 0
 #define ENABLE_IMU_INIT          0
+#define ENABLE_H_TASK_MENU_TASK  1
 
 /************ FreeRtos ????? ************/
 
@@ -43,6 +45,7 @@
 [[noreturn]] void vUltrasonicTask(void *pvParameters);
 [[noreturn]] void vControlTask(void *pvParameters);
 [[noreturn]] void vEncoderBluetoothTask(void *pvParameters);
+[[noreturn]] void vHTaskMenuTask(void *pvParameters);
 
 static void initUserModules() {
     Led::init();
@@ -96,6 +99,10 @@ static void createApplicationTasks() {
 #if ENABLE_ENCODER_BT_TASK
     xTaskCreate(vEncoderBluetoothTask, "EncBtTask", 192, nullptr, 3, nullptr);
 #endif
+
+#if ENABLE_H_TASK_MENU_TASK
+    xTaskCreate(vHTaskMenuTask, "HTaskMenuTask", 256, nullptr, 2, nullptr);
+#endif
 }
 
 [[noreturn]] void vInitTask(void *pvParameters) {
@@ -128,6 +135,17 @@ static void createApplicationTasks() {
     while (true) {
         Bluetooth::process();
         vTaskDelay(pdMS_TO_TICKS(1));
+    }
+}
+
+[[noreturn]] void vHTaskMenuTask(void *pvParameters) {
+    (void) pvParameters;
+
+    HTaskMenu::init();
+
+    while (true) {
+        HTaskMenu::process();
+        vTaskDelay(pdMS_TO_TICKS(10U));
     }
 }
 
