@@ -15,9 +15,6 @@ public:
     // 初始化 IMU 通信、传感器配置和姿态解算状态。
     static void init();
 
-    // 返回 IMU 初始化和设备身份检查是否成功。
-    static bool isReady();
-
     // 预留扩展入口，当前为空。
     static void inject();
 
@@ -66,14 +63,17 @@ public:
     // 通过板载 Type-C 串口发送 VOFA 文本格式姿态数据，适合 VOFA 观察曲线。
     static void sendVofa();
 
-    // 通过板载 Type-C 串口发送原始角速度、静止零偏、校准后角速度和校准温度。
-    static void sendGyroDebug();
-
     // 通过板载 Type-C 串口发送上位机二进制帧，格式对齐 ICM45686 模块上位机协议。
     static void sendHostFrame();
 
     // 计算目标 yaw 与当前 yaw 的最短角度误差，自动处理 180/-180 跨界。
     static float getYawError(float targetYaw);
+
+    // IMU 传感器是否已正确初始化并就绪。
+    static bool isReady();
+
+    // 通过 Type-C 串口输出陀螺仪零偏和原始数据的调试信息。
+    static void sendGyroDebug();
 };
 
 #endif // IMU_H

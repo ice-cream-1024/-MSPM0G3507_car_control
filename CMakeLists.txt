@@ -8,14 +8,14 @@ set(CMAKE_SYSTEM_PROCESSOR cortex-m0plus)
 set(Target_Board MSPM0xx)
 set(Board_Name mspm0g3507)
 
-# 指定交叉编译工具链arm-none-eabi-gcc,添加到环境变量中,或者在此处直接指定绝对路径
-#set(CMAKE_C_COMPILER arm-none-eabi-gcc)
-#set(CMAKE_CXX_COMPILER arm-none-eabi-g++)
-#set(CMAKE_ASM_COMPILER  arm-none-eabi-gcc)
-#set(CMAKE_AR arm-none-eabi-ar)
-#set(CMAKE_OBJCOPY arm-none-eabi-objcopy)
-#set(CMAKE_OBJDUMP arm-none-eabi-objdump)
-#set(SIZE arm-none-eabi-size)
+# 指定交叉编译工具链arm-none-eabi-gcc
+set(CMAKE_C_COMPILER "D:/Msys2/mingw64/bin/arm-none-eabi-gcc.exe")
+set(CMAKE_CXX_COMPILER "D:/Msys2/mingw64/bin/arm-none-eabi-g++.exe")
+set(CMAKE_ASM_COMPILER "D:/Msys2/mingw64/bin/arm-none-eabi-gcc.exe")
+set(CMAKE_AR "D:/Msys2/mingw64/bin/arm-none-eabi-ar.exe")
+set(CMAKE_OBJCOPY "D:/Msys2/mingw64/bin/arm-none-eabi-objcopy.exe")
+set(CMAKE_OBJDUMP "D:/Msys2/mingw64/bin/arm-none-eabi-objdump.exe")
+set(SIZE "D:/Msys2/mingw64/bin/arm-none-eabi-size.exe")
 set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
 
 # 项目名称
