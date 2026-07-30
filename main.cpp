@@ -401,7 +401,11 @@ static void createApplicationTasks() {
         TypeCUart::send(",");
 
         if (calculated) {
-            const float motorAngle = BeamController::getMotorCommandDeg();
+            // VOFA显示最终送入ZDT脉冲换算的电机角度，与实际控制方向保持一致。
+            const float motorAngle =
+                BeamController::getMotorCommandDeg() *
+                    ZDT_BEAM_TRANSMISSION_RATIO * ZDT_BEAM_DIRECTION_SIGN +
+                ZDT_BEAM_ZERO_OFFSET_DEG;
             const float relativeAngle = hasPreviousMotorAngle
                 ? motorAngle - previousMotorAngle
                 : 0.0f;

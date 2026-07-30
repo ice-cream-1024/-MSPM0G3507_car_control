@@ -14,8 +14,6 @@ constexpr float kConnector = 25.0f;
 constexpr float kMotorHeight = 85.0f;
 constexpr float kMotorX = 250.0f;
 
-constexpr float kKpDegPerCm = 0.807f;
-constexpr float kKdDegPerCmS = 0.411f;
 constexpr float kPipeMinDeg = -25.0f;
 constexpr float kPipeMaxDeg = 3.0f;
 constexpr float kMotorMinDeg = -280.0f;
@@ -28,6 +26,8 @@ constexpr float kRadToDeg = 180.0f / kPi;
 float pipeRefDeg = 0.0f;
 float motorDeg = kMotorHorizontalDeg;
 float motorCommandDeg = 0.0f;
+float balanceOutputSign = 1.0f;
+int lastPositionSign = 0;
 bool calculationValid = false;
 
 float inverseKinematics(const float pipeDeg)
@@ -64,6 +64,8 @@ void BeamController::init()
     pipeRefDeg = 0.0f;
     motorDeg = kMotorHorizontalDeg;
     motorCommandDeg = 0.0f;
+    balanceOutputSign = 1.0f;
+    lastPositionSign = 0;
     calculationValid = false;
 }
 
@@ -79,10 +81,41 @@ bool BeamController::calculateOnly(const VisionBallState &ball)
         return false;
     }
 
-    const float positionCm = ball.ballXMm / 10.0f;
+    // 保持当前已验证的纠偏方向：位置误差定义为“当前位置 - 目标位置”。
+    const float positionCm =
+        (ball.ballXMm - BALL_BALANCE_TARGET_X_MM) / 10.0f;
     const float velocityCmPerS = ball.velocityMmPerS / 10.0f;
-    float pipeTarget = kKpDegPerCm * positionCm +
-                       kKdDegPerCmS * velocityCmPerS;
+
+#if BALL_BALANCE_CROSSING_SIGN_ENABLE
+    int currentPositionSign = 0;
+    if (ball.ballXMm > 0.0f) {
+        currentPositionSign = 1;
+    } else if (ball.ballXMm < 0.0f) {
+        currentPositionSign = -1;
+    }
+
+    if (currentPositionSign != 0) {
+        if (lastPositionSign != 0 &&
+            currentPositionSign != lastPositionSign) {
+            balanceOutputSign = -balanceOutputSign;
+        }
+        lastPositionSign = currentPositionSign;
+    }
+#endif
+
+    /*
+     * 位置环和速度环分开计算后相加：
+     *   positionOut：小球偏离目标位置时，把水管向回球方向调整；
+     *   velocityOut：小球正在运动时，提前提供阻尼，抑制冲过目标点。
+     *
+     * 当前速度数据直接来自 K230，暂不启用积分和微分，避免视觉噪声
+     * 经过积分或微分后放大。后续需要时可分别打开对应宏。
+     */
+    const float positionOut =
+        BALL_BALANCE_POSITION_PID_KP_DEG_PER_CM * positionCm;
+    const float velocityOut =
+        BALL_BALANCE_VELOCITY_PID_KP_DEG_PER_CM_S * velocityCmPerS;
+    float pipeTarget = positionOut + velocityOut;
 
     if (pipeTarget > kPipeMaxDeg) {
         pipeTarget = kPipeMaxDeg;
@@ -98,7 +131,7 @@ bool BeamController::calculateOnly(const VisionBallState &ball)
 
     pipeRefDeg = pipeTarget;
     motorDeg = motorTarget;
-    motorCommandDeg = ZDT_BEAM_DIRECTION_SIGN *
+    motorCommandDeg = balanceOutputSign *
                       (motorTarget - kMotorHorizontalDeg);
     calculationValid = true;
     return true;

@@ -61,6 +61,20 @@
 #define GYRO_RATE_PID_KI                       0.0
 #define GYRO_RATE_PID_KD                       0.0
 
+/* 平衡钢珠位置 PID：位置误差 -> 水管目标角度，单位：度。 */
+#define BALL_BALANCE_TARGET_X_MM              -1.2f
+#define BALL_BALANCE_POSITION_PID_KP_DEG_PER_CM       0.3f
+#define BALL_BALANCE_POSITION_PID_KI_DEG_PER_CM       0.0f
+#define BALL_BALANCE_POSITION_PID_KD_DEG_PER_CM       0.0f
+
+/* 平衡钢珠速度 PID：小球速度 -> 水管目标角度，单位：度。 */
+/* 速度为正时输出也为正，保持当前已经验证过的纠偏方向。 */
+#define BALL_BALANCE_VELOCITY_PID_KP_DEG_PER_CM_S     1.0f
+#define BALL_BALANCE_VELOCITY_PID_KI_DEG_PER_CM_S     0.0f
+#define BALL_BALANCE_VELOCITY_PID_KD_DEG_PER_CM_S     0.0f
+/* 小球位置从正侧穿过零点到负侧时，是否将电机输出整体取反。 */
+#define BALL_BALANCE_CROSSING_SIGN_ENABLE     0
+
 /* 超声波避障阈值，单位 cm。当前 Ultrasonic 只负责测距，控制逻辑后面再接。 */
 #define ULTRASONIC_STOP_DISTANCE_CM            15.0f
 
@@ -71,9 +85,9 @@
 #define ZDT_STEPPER_SPEED_RPM                  30U
 #define ZDT_STEPPER_ACCELERATION               100U
 
-/* 横梁角度到电机角度的机械换算，只在一个地方处理方向和传动比。 */
+/* 横梁角度到电机角度的机械换算。方向只在 ZDT 底层处理一次。 */
 #define ZDT_BEAM_TRANSMISSION_RATIO            1.0f
-#define ZDT_BEAM_DIRECTION_SIGN               -1.0f
+#define ZDT_BEAM_DIRECTION_SIGN                -1.0f
 #define ZDT_BEAM_ZERO_OFFSET_DEG               0.0f
 
 #ifdef __cplusplus

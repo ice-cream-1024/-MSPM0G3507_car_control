@@ -10,7 +10,7 @@
  * 钢球位置到执行机构角度的计算模块。
  *
  * 当前测试阶段只做：
- *   Vision位置/速度 -> PD -> 水管参考角 -> 二连杆逆运动学 -> 电机目标角
+ *   Vision位置 PID + 速度 PID -> 水管参考角 -> 二连杆逆运动学 -> 电机目标角
  * 不调用ZdtStepper，不向步进电机发送任何运动命令。
  */
 class BeamController : public Base {
