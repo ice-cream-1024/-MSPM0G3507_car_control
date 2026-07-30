@@ -20,13 +20,15 @@
 #include <include/user/TypeCUart.h>
 #include <include/user/Ultrasonic.h>
 #include <include/user/ZdtStepper.h>
+#include <include/user/Vision.h>
+#include <include/user/BeamController.h>
 
 /**************** ?????? ***************/
 
-#define ENABLE_LED_TASK          1
-#define ENABLE_BLUETOOTH_TASK    1
+#define ENABLE_LED_TASK          0
+#define ENABLE_BLUETOOTH_TASK    0
 #define ENABLE_DEBUG_TASK        0
-#define ENABLE_KEY_TASK          1
+#define ENABLE_KEY_TASK          0
 #define ENABLE_OLED_TASK         0
 #define ENABLE_ULTRASONIC_TASK   0
 #define ENABLE_CONTROL_TASK      0
@@ -36,11 +38,14 @@
 #define ENABLE_IMU_TEST_TASK     0
 #define ENABLE_TYPEC_TEST_TASK   0
 #define ENABLE_ZDT_STEPPER_TASK  1
-#define ENABLE_ZDT_TEST_TASK     1
+#define ENABLE_ZDT_TEST_TASK     0
 #define ENABLE_ZDT_LOOPBACK_TASK 0
 #define ENABLE_ZDT_RAW_CAPTURE_TASK 0
 #define ENABLE_ZDT_TYPEC_COMMAND_TASK 0
-#define ENABLE_ZDT_BLUETOOTH_TASK 1
+#define ENABLE_ZDT_BLUETOOTH_TASK 0
+#define ENABLE_VISION_TASK        1
+#define ENABLE_VISION_TEST_TASK   1
+#define ENABLE_BEAM_MOTOR_TASK    1
 
 /************ FreeRtos ????? ************/
 
@@ -61,37 +66,20 @@
 [[noreturn]] void vZdtRawCaptureTask(void *pvParameters);
 [[noreturn]] void vZdtTypeCCommandTask(void *pvParameters);
 [[noreturn]] void vZdtBluetoothTask(void *pvParameters);
+[[noreturn]] void vVisionTask(void *pvParameters);
+[[noreturn]] void vVisionTestTask(void *pvParameters);
+[[noreturn]] void vBeamMotorTask(void *pvParameters);
 
 // Type-C 测试任务创建状态: 调试 vTypeCUartTestTask 是否成功创建
 static TaskHandle_t xTypeCUartTestTaskHandle = nullptr;
 static BaseType_t xTypeCUartTestTaskCreated = pdFAIL;
 
 static void initUserModules() {
-    Led::init();
     Key::init();
     TypeCUart::init();
-    Bluetooth::init();
-    Oled::init();
-    Ultrasonic::init();
     ZdtStepper::init();
-
-    // MotorControl::init() ??????? PID?????????????
-    MotorControl::init();
-
-    // IMU ?????????? I2C ???????????
-    // ?? IMU ??? ENABLE_IMU_INIT ?? 1?????????
-#if ENABLE_IMU_INIT
-    Imu::init();
-    if (Imu::isReady()) {
-        TypeCUart::sendLine("IMU_OK");
-        TypeCUart::sendLine("IMU_CAL_START");
-        Imu::calibrateGyroWithLed(LED1);
-        TypeCUart::sendLine("IMU_CAL_DONE");
-        Imu::resetYaw();
-    } else {
-        TypeCUart::sendLine("IMU_FAIL");
-    }
-#endif
+    Vision::init();
+    BeamController::init();
 }
 
 static void createApplicationTasks() {
@@ -164,6 +152,18 @@ static void createApplicationTasks() {
 #if ENABLE_ZDT_BLUETOOTH_TASK
     // 只负责搬运蓝牙目标值，不在高优先级任务中阻塞发送 Type-C 文本。
     xTaskCreate(vZdtBluetoothTask, "ZdtBluetoothTask", 256, nullptr, 1, nullptr);
+#endif
+
+#if ENABLE_VISION_TASK
+    xTaskCreate(vVisionTask, "VisionTask", 256, nullptr, 2, nullptr);
+#endif
+
+#if ENABLE_VISION_TEST_TASK
+    xTaskCreate(vVisionTestTask, "VisionTestTask", 512, nullptr, 1, nullptr);
+#endif
+
+#if ENABLE_BEAM_MOTOR_TASK
+    xTaskCreate(vBeamMotorTask, "BeamMotorTask", 384, nullptr, 3, nullptr);
 #endif
 }
 
@@ -327,6 +327,98 @@ static void createApplicationTasks() {
     while (true) {
         TypeCUart::sendLine("TYPEC_TX_OK");
         vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+}
+
+[[noreturn]] void vVisionTask(void *pvParameters)
+{
+    (void) pvParameters;
+
+    while (true) {
+        Vision::inject();
+        vTaskDelay(pdMS_TO_TICKS(1));
+    }
+}
+
+[[noreturn]] void vBeamMotorTask(void *pvParameters)
+{
+    (void) pvParameters;
+
+    bool previousKey3 = false;
+
+    while (true) {
+        /* KEY3：机械横梁已经水平时，将当前位置设为ZDT零点。 */
+        const bool key3 = Key::isDown(KEY3);
+        if (key3 && !previousKey3) {
+            const ZdtStepperState stepper = ZdtStepper::getState();
+            if (stepper.online && stepper.enabled && stepper.configured) {
+                BeamController::resetToHorizontal();
+            }
+        }
+        previousKey3 = key3;
+
+        /* 只有检测到钢球且ZDT已就绪时，才发送新的目标角度。 */
+        BeamController::inject();
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+}
+
+[[noreturn]] void vVisionTestTask(void *pvParameters)
+{
+    (void) pvParameters;
+
+    float previousMotorAngle = 0.0f;
+    bool hasPreviousMotorAngle = false;
+    float previousBallPosition = 0.0f;
+    float previousBallVelocity = 0.0f;
+
+    while (true) {
+        VisionBallState state{};
+        if (!Vision::pollBallState(&state)) {
+            vTaskDelay(pdMS_TO_TICKS(1));
+            continue;
+        }
+
+        const bool calculated = BeamController::calculateOnly(state);
+
+        /* 识别有效时更新；识别丢失时保持上一帧有效状态。 */
+        const float outputPosition = state.detected
+            ? state.ballXMm
+            : previousBallPosition;
+        const float outputVelocity = state.detected
+            ? state.velocityMmPerS
+            : previousBallVelocity;
+
+        if (state.detected) {
+            previousBallPosition = state.ballXMm;
+            previousBallVelocity = state.velocityMmPerS;
+        }
+
+        /* VOFA使用纯数字CSV：每一个K230帧输出一次。 */
+        TypeCUart::sendFloat(outputPosition, 2);
+        TypeCUart::send(",");
+        TypeCUart::sendFloat(outputVelocity, 2);
+        TypeCUart::send(",");
+
+        if (calculated) {
+            const float motorAngle = BeamController::getMotorCommandDeg();
+            const float relativeAngle = hasPreviousMotorAngle
+                ? motorAngle - previousMotorAngle
+                : 0.0f;
+
+            TypeCUart::sendFloat(motorAngle, 2);
+            TypeCUart::send(",");
+            TypeCUart::sendFloat(relativeAngle, 2);
+            TypeCUart::sendLine("");
+
+            previousMotorAngle = motorAngle;
+            hasPreviousMotorAngle = true;
+        } else {
+            /* 未检测到钢球时四个通道全部保持上一帧有效状态。 */
+            TypeCUart::sendFloat(previousMotorAngle, 2);
+            TypeCUart::send(",0.00");
+            TypeCUart::sendLine("");
+        }
     }
 }
 

@@ -73,7 +73,7 @@
 
 /* 横梁角度到电机角度的机械换算，只在一个地方处理方向和传动比。 */
 #define ZDT_BEAM_TRANSMISSION_RATIO            1.0f
-#define ZDT_BEAM_DIRECTION_SIGN                1.0f
+#define ZDT_BEAM_DIRECTION_SIGN               -1.0f
 #define ZDT_BEAM_ZERO_OFFSET_DEG               0.0f
 
 #ifdef __cplusplus
