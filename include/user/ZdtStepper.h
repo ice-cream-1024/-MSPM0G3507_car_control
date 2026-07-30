@@ -32,6 +32,12 @@ struct ZdtStepperState {
     uint32_t rxOverflowCount;
 };
 
+enum class ZdtStepperMotionMode : uint8_t {
+    Normal,
+    Brake,
+    Return
+};
+
 /*
  * ZDT X42S 串口步进电机底层模块。
  *
@@ -57,6 +63,9 @@ public:
 
     // 设置横梁绝对目标角度，单位为度。只保存最新目标，不使用相对位置累加。
     static bool setAngle(float angleDeg);
+
+    // 切换运动速度模式。只记录请求，由ZDT任务在模式变化时发送一次F1配置。
+    static bool setMotionMode(ZdtStepperMotionMode mode);
 
     // 请求读取电机编码器实际角度。
     static bool requestActualAngle();

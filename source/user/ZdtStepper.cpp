@@ -50,6 +50,11 @@ bool fastConfigRejected = false;
 bool targetPending = false;
 int32_t targetPulse = 0;
 int32_t sentTargetPulse = 0;
+ZdtStepperMotionMode motionModeRequested = ZdtStepperMotionMode::Normal;
+ZdtStepperMotionMode motionModeApplied = ZdtStepperMotionMode::Normal;
+bool motionProfilePending = false;
+ZdtStepperMotionMode motionProfileRequested = ZdtStepperMotionMode::Normal;
+TickType_t motionProfileDeadline = 0U;
 uint32_t lastResponseTick = 0U;
 uint32_t lastPositionRequestTick = 0U;
 TickType_t startupDeadline = 0U;
@@ -122,6 +127,23 @@ bool sendFrame(const uint8_t *frame, const uint8_t length)
     return true;
 }
 
+bool sendFastConfigFrame(const uint16_t speedRpm,
+                         const uint8_t acceleration)
+{
+    const uint8_t frame[8] = {
+        ZDT_STEPPER_ADDRESS,
+        kCommandFastConfig,
+        static_cast<uint8_t>((speedRpm >> 8U) & 0xFFU),
+        static_cast<uint8_t>(speedRpm & 0xFFU),
+        acceleration,
+        // F1运动模式：00为相对位置模式，FC随后发送增量脉冲。
+        0x00U,
+        0x00U,
+        kCheckByte
+    };
+    return sendFrame(frame, sizeof(frame));
+}
+
 bool angleToPulse(const float angleDeg, int32_t *pulseOut)
 {
     if (pulseOut == nullptr) {
@@ -147,7 +169,8 @@ bool angleToPulse(const float angleDeg, int32_t *pulseOut)
 
 void sendLatestTarget()
 {
-    if (!targetPending || !state.configured || !state.enabled) {
+    if (!targetPending || !state.configured || !state.enabled ||
+        motionProfilePending || motionModeRequested != motionModeApplied) {
         return;
     }
 
@@ -251,14 +274,27 @@ void processFrame()
         if (command == kCommandEnable && rxFrame[2] == kCommandOk) {
             state.enabled = true;
         }
-        if (command == kCommandFastConfig && rxFrame[2] == kCommandOk) {
-            state.configured = true;
-            startupPhase = StartupPhase::Ready;
-        }
-        if (command == kCommandFastConfig && rxFrame[2] != kCommandOk) {
-            state.configured = false;
-            fastConfigRejected = true;
-            startupPhase = StartupPhase::Fault;
+        if (command == kCommandFastConfig) {
+            if (motionProfilePending) {
+                motionProfilePending = false;
+                if (rxFrame[2] == kCommandOk) {
+                    motionModeApplied = motionProfileRequested;
+                    state.configured = true;
+                    state.lastError = ZdtStepperError::None;
+                } else {
+                    state.configured = false;
+                }
+            } else if (startupPhase == StartupPhase::WaitFastConfig) {
+                if (rxFrame[2] == kCommandOk) {
+                    state.configured = true;
+                    motionModeApplied = ZdtStepperMotionMode::Normal;
+                    startupPhase = StartupPhase::Ready;
+                } else {
+                    state.configured = false;
+                    fastConfigRejected = true;
+                    startupPhase = StartupPhase::Fault;
+                }
+            }
         }
         if (command == kCommandFastPosition) {
             state.lastPositionResponse = rxFrame[2];
@@ -328,18 +364,8 @@ void sendStartupCommand()
     }
 
     if (startupPhase == StartupPhase::SendFastConfig) {
-        const uint8_t frame[8] = {
-            ZDT_STEPPER_ADDRESS,
-            kCommandFastConfig,
-            static_cast<uint8_t>((ZDT_STEPPER_SPEED_RPM >> 8U) & 0xFFU),
-            static_cast<uint8_t>(ZDT_STEPPER_SPEED_RPM & 0xFFU),
-            ZDT_STEPPER_ACCELERATION,
-            // F1运动模式：00为相对位置模式，FC随后发送增量脉冲。
-            0x00U,
-            0x00U,
-            kCheckByte
-        };
-        sendFrame(frame, sizeof(frame));
+        sendFastConfigFrame(ZDT_STEPPER_SPEED_RPM,
+                            ZDT_STEPPER_ACCELERATION);
         startupPhase = StartupPhase::WaitFastConfig;
         startupDeadline = now + pdMS_TO_TICKS(100U);
         return;
@@ -378,6 +404,43 @@ void sendStartupCommand()
         return;
     }
 }
+
+void processMotionProfile()
+{
+    if (startupPhase != StartupPhase::Ready) {
+        return;
+    }
+
+    const TickType_t now = xTaskGetTickCount();
+    if (motionProfilePending) {
+        if (now >= motionProfileDeadline) {
+            motionProfilePending = false;
+            state.configured = false;
+            state.lastError = ZdtStepperError::Timeout;
+        }
+        return;
+    }
+
+    if (motionModeRequested == motionModeApplied) {
+        return;
+    }
+
+    uint16_t speedRpm = static_cast<uint16_t>(ZDT_STEPPER_SPEED_RPM);
+    uint8_t acceleration = static_cast<uint8_t>(ZDT_STEPPER_ACCELERATION);
+    if (motionModeRequested == ZdtStepperMotionMode::Brake) {
+        speedRpm = static_cast<uint16_t>(ZDT_STEPPER_BRAKE_SPEED_RPM);
+        acceleration = static_cast<uint8_t>(ZDT_STEPPER_BRAKE_ACCELERATION);
+    } else if (motionModeRequested == ZdtStepperMotionMode::Return) {
+        speedRpm = static_cast<uint16_t>(ZDT_STEPPER_RETURN_SPEED_RPM);
+        acceleration = static_cast<uint8_t>(ZDT_STEPPER_RETURN_ACCELERATION);
+    }
+
+    if (sendFastConfigFrame(speedRpm, acceleration)) {
+        motionProfileRequested = motionModeRequested;
+        motionProfilePending = true;
+        motionProfileDeadline = now + pdMS_TO_TICKS(100U);
+    }
+}
 } // namespace
 
 extern "C" void UART2_IRQHandler(void)
@@ -406,6 +469,11 @@ void ZdtStepper::init()
     targetPending = false;
     targetPulse = 0;
     sentTargetPulse = 0;
+    motionModeRequested = ZdtStepperMotionMode::Normal;
+    motionModeApplied = ZdtStepperMotionMode::Normal;
+    motionProfilePending = false;
+    motionProfileRequested = ZdtStepperMotionMode::Normal;
+    motionProfileDeadline = 0U;
     lastResponseTick = 0U;
     lastPositionRequestTick = 0U;
     clearFrameParser();
@@ -440,6 +508,7 @@ void ZdtStepper::inject()
         sendStartupCommand();
     }
 
+    processMotionProfile();
     sendLatestTarget();
 
     const TickType_t now = xTaskGetTickCount();
@@ -545,6 +614,14 @@ bool ZdtStepper::setAngle(const float angleDeg)
     state.targetAngleDeg = angleDeg;
     targetPulse = pulse;
     targetPending = true;
+    taskEXIT_CRITICAL();
+    return true;
+}
+
+bool ZdtStepper::setMotionMode(const ZdtStepperMotionMode mode)
+{
+    taskENTER_CRITICAL();
+    motionModeRequested = mode;
     taskEXIT_CRITICAL();
     return true;
 }

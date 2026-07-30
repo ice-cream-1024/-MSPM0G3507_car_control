@@ -41,6 +41,12 @@ public:
 
     /* 最近一次计算是否有效。 */
     static bool isCalculationValid();
+
+    /* 最近一次计算是否处于额外反拉刹车阶段。 */
+    static bool isBrakeActive();
+
+    /* 最近一次计算是否处于快速回正阶段。 */
+    static bool isReturnActive();
 };
 
 #endif // TISMARTCAR_BEAM_CONTROLLER_H

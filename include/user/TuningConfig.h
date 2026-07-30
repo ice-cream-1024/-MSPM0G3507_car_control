@@ -64,14 +64,33 @@
 /* 平衡钢珠位置 PID：位置误差 -> 水管目标角度，单位：度。 */
 #define BALL_BALANCE_TARGET_X_MM              -1.2f
 #define BALL_BALANCE_POSITION_PID_KP_DEG_PER_CM       0.3f
-#define BALL_BALANCE_POSITION_PID_KI_DEG_PER_CM       0.0f
+#define BALL_BALANCE_POSITION_PID_KI_DEG_PER_CM       0.1f
 #define BALL_BALANCE_POSITION_PID_KD_DEG_PER_CM       0.0f
+
+/* 条件积分只在目标附近且小球速度较低时生效。 */
+#define BALL_BALANCE_INTEGRAL_ENABLE_ERROR_MM         30.0f
+#define BALL_BALANCE_INTEGRAL_ENABLE_SPEED_MM_PER_S   20.0f
+#define BALL_BALANCE_INTEGRAL_OUTPUT_LIMIT_DEG         2.0f
+#define BALL_BALANCE_CONTROL_PERIOD_S                 0.020f
 
 /* 平衡钢珠速度 PID：小球速度 -> 水管目标角度，单位：度。 */
 /* 速度为正时输出也为正，保持当前已经验证过的纠偏方向。 */
 #define BALL_BALANCE_VELOCITY_PID_KP_DEG_PER_CM_S     1.0f
 #define BALL_BALANCE_VELOCITY_PID_KI_DEG_PER_CM_S     0.0f
 #define BALL_BALANCE_VELOCITY_PID_KD_DEG_PER_CM_S     0.0f
+
+/* 接近目标时的提前刹车参数。 */
+/* 估计小球可用减速度，单位：mm/s^2；只用于估算提前刹车距离。 */
+#define BALL_BALANCE_BRAKE_DECEL_MM_PER_S2            150.0f
+/* 刹车距离之外的安全余量，单位：mm。 */
+#define BALL_BALANCE_BRAKE_MARGIN_MM                 20.0f
+/* 刹车区域内速度反馈的最大放大倍数。 */
+#define BALL_BALANCE_BRAKE_VELOCITY_GAIN_SCALE        9.0f
+/* 刹车增益从普通值过渡到最大值的距离，单位：mm。 */
+#define BALL_BALANCE_BRAKE_TRANSITION_MM             25.0f
+/* 预计停止位置进入该窗口后，快速撤销额外刹车增益，单位：mm。 */
+#define BALL_BALANCE_RETURN_WINDOW_MM                 8.0f
+
 /* 小球位置从正侧穿过零点到负侧时，是否将电机输出整体取反。 */
 #define BALL_BALANCE_CROSSING_SIGN_ENABLE     0
 
@@ -84,6 +103,12 @@
 #define ZDT_STEPPER_FULL_STEPS                 200U
 #define ZDT_STEPPER_SPEED_RPM                  30U
 #define ZDT_STEPPER_ACCELERATION               100U
+/* 反拉阶段单独使用更高的速度和加速度，普通微调仍使用上面的参数。 */
+#define ZDT_STEPPER_BRAKE_SPEED_RPM            300U
+#define ZDT_STEPPER_BRAKE_ACCELERATION         150U
+/* 预测停止后快速撤销反拉时使用的回正速度。 */
+#define ZDT_STEPPER_RETURN_SPEED_RPM           350U
+#define ZDT_STEPPER_RETURN_ACCELERATION        200U
 
 /* 横梁角度到电机角度的机械换算。方向只在 ZDT 底层处理一次。 */
 #define ZDT_BEAM_TRANSMISSION_RATIO            1.0f
