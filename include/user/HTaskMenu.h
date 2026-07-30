@@ -21,7 +21,8 @@ enum class TaskId : uint8_t {
     BallPlusMinusFive = 3, // H 题第 3 项：摆球运行到 +5cm 和 -5cm
     AToBCenter = 4,        // H 题第 4 项：A 到 B，钢球保持在中心
     LapCenter = 5,         // H 题第 5 项：一圈中心保持
-    LapAnyPosition = 6     // H 题第 6 项：一圈任意位置保持
+    LapAnyPosition = 6,    // H 题第 6 项：一圈任意位置保持
+    DistanceDebug = 7      // 一圈距离调试
 };
 
 // 初始化菜单状态并刷新一次 OLED。OLED 必须已经由 Oled::init() 初始化。
@@ -30,7 +31,7 @@ void init();
 // 周期调用一次，建议周期为 10ms。内部不阻塞，不创建任务。
 void process();
 
-// 获取当前选中的 H 题任务编号，返回 2~6。
+// 获取当前选中的 H 题任务编号，返回 2~7。
 TaskId selectedTask();
 
 // 判断当前是否已经按 KEY2 开始任务。

@@ -1,5 +1,6 @@
 #include "HTaskMenu.h"
 
+#include "HTrackConfig.h"
 #include "HTaskMenuFont.h"
 #include "Key.h"
 #include "Oled.h"
@@ -13,7 +14,7 @@ namespace {
 constexpr TickType_t kKeyDebounceTicks = pdMS_TO_TICKS(30U);
 constexpr TickType_t kKey1LongPressTicks = pdMS_TO_TICKS(800U);
 constexpr TickType_t kDisplayPeriodTicks = pdMS_TO_TICKS(100U);
-constexpr uint8_t kTaskCount = 5U;
+constexpr uint8_t kTaskCount = 6U;
 constexpr uint8_t kOperationCount = 3U;
 
 enum class Screen : uint8_t {
@@ -21,7 +22,8 @@ enum class Screen : uint8_t {
     TaskOperation,
     TaskInfo,
     Running,
-    Finished
+    Finished,
+    DistanceDebug
 };
 
 const char *taskLabel(const HTaskMenu::TaskId task)
@@ -37,6 +39,8 @@ const char *taskLabel(const HTaskMenu::TaskId task)
             return "一圈中心";
         case HTaskMenu::TaskId::LapAnyPosition:
             return "一圈任意";
+        case HTaskMenu::TaskId::DistanceDebug:
+            return "一圈调试";
         default:
             return "未知任务";
     }
@@ -77,6 +81,8 @@ const char *infoLine1(const HTaskMenu::TaskId task)
             return "时间<=5s";
         case HTaskMenu::TaskId::AToBCenter:
             return "A-B<=8s";
+        case HTaskMenu::TaskId::DistanceDebug:
+            return "调整脉冲";
         case HTaskMenu::TaskId::LapCenter:
         case HTaskMenu::TaskId::LapAnyPosition:
             return "一圈<=30s";
@@ -98,6 +104,8 @@ const char *infoLine2(const HTaskMenu::TaskId task)
             return "中心<=1cm";
         case HTaskMenu::TaskId::LapAnyPosition:
             return "任意<=1cm";
+        case HTaskMenu::TaskId::DistanceDebug:
+            return "KEY3/4 +/-10";
         default:
             return "";
     }
@@ -115,6 +123,10 @@ bool key1WasDown = false;
 bool key2WasDown = false;
 TickType_t key1DownTick = 0U;
 bool key1LongHandled = false;
+bool key3WasDown = false;
+bool key4WasDown = false;
+bool debugEditingLeft = true;
+TickType_t lastDebugAdjustTick = 0U;
 
 bool displayDirty = true;
 TickType_t lastDisplayTick = 0U;
@@ -237,6 +249,26 @@ void drawFinished()
     Oled::show();
 }
 
+void drawDistanceDebug()
+{
+    char leftValue[20];
+    char rightValue[20];
+    std::snprintf(leftValue, sizeof(leftValue), "%lld",
+                  static_cast<long long>(HTrackConfig::leftDistanceTarget()));
+    std::snprintf(rightValue, sizeof(rightValue), "%lld",
+                  static_cast<long long>(HTrackConfig::rightDistanceTarget()));
+
+    Oled::clear();
+    Oled::print(0U, 0U, "一圈", &hTaskMenuFont16x16);
+    Oled::printAscii(40U, 4U, "DIST DEBUG", &afont8x6);
+    Oled::printAscii(0U, 20U, debugEditingLeft ? ">L:" : " L:", &afont8x6);
+    Oled::printAscii(32U, 20U, leftValue, &afont8x6);
+    Oled::printAscii(0U, 36U, debugEditingLeft ? " R:" : ">R:", &afont8x6);
+    Oled::printAscii(32U, 36U, rightValue, &afont8x6);
+    Oled::printAscii(0U, 52U, "K1:SW 3:+10 4:-10", &afont8x6);
+    Oled::show();
+}
+
 void renderIfNeeded(const TickType_t now)
 {
     if (running && (now - lastDisplayTick) >= kDisplayPeriodTicks) {
@@ -263,6 +295,9 @@ void renderIfNeeded(const TickType_t now)
         case Screen::Finished:
             drawFinished();
             break;
+        case Screen::DistanceDebug:
+            drawDistanceDebug();
+            break;
         default:
             break;
     }
@@ -283,7 +318,8 @@ void handleKey1(const TickType_t now, const bool key1Down)
         key1LongHandled = true;
 
         if (screen == Screen::TaskOperation || screen == Screen::TaskInfo ||
-            screen == Screen::Running || screen == Screen::Finished) {
+            screen == Screen::Running || screen == Screen::Finished ||
+            screen == Screen::DistanceDebug) {
             screen = Screen::TaskList;
             running = false;
             hasFinished = false;
@@ -302,6 +338,9 @@ void handleKey1(const TickType_t now, const bool key1Down)
             operationIndex = static_cast<uint8_t>(
                 (operationIndex + 1U) % kOperationCount);
             displayDirty = true;
+        } else if (screen == Screen::DistanceDebug) {
+            debugEditingLeft = !debugEditingLeft;
+            displayDirty = true;
         }
     }
 
@@ -316,7 +355,11 @@ void handleKey2(const TickType_t now, const bool key2Down)
             operationIndex = 0U;
             displayDirty = true;
         } else if (screen == Screen::TaskOperation) {
-            if (operationIndex == 0U) {
+            if (currentTask == HTaskMenu::TaskId::DistanceDebug) {
+                debugEditingLeft = true;
+                screen = Screen::DistanceDebug;
+                displayDirty = true;
+            } else if (operationIndex == 0U) {
                 running = true;
                 hasFinished = false;
                 finalElapsedMs = 0U;
@@ -345,6 +388,36 @@ void handleKey2(const TickType_t now, const bool key2Down)
     key2WasDown = key2Down;
 }
 
+void handleDistanceDebugKeys(const TickType_t now)
+{
+    const bool key3Down = Key::isDown(KEY3);
+    const bool key4Down = Key::isDown(KEY4);
+
+    if (screen == Screen::DistanceDebug &&
+        (now - lastDebugAdjustTick) >= kKeyDebounceTicks) {
+        if (key3Down && !key3WasDown) {
+            if (debugEditingLeft) {
+                HTrackConfig::adjustLeftDistance(10);
+            } else {
+                HTrackConfig::adjustRightDistance(10);
+            }
+            lastDebugAdjustTick = now;
+            displayDirty = true;
+        } else if (key4Down && !key4WasDown) {
+            if (debugEditingLeft) {
+                HTrackConfig::adjustLeftDistance(-10);
+            } else {
+                HTrackConfig::adjustRightDistance(-10);
+            }
+            lastDebugAdjustTick = now;
+            displayDirty = true;
+        }
+    }
+
+    key3WasDown = key3Down;
+    key4WasDown = key4Down;
+}
+
 } // namespace
 
 namespace HTaskMenu {
@@ -363,6 +436,11 @@ void init()
     key2WasDown = false;
     key1DownTick = taskStartTick;
     key1LongHandled = false;
+    key3WasDown = false;
+    key4WasDown = false;
+    debugEditingLeft = true;
+    lastDebugAdjustTick = taskStartTick;
+    HTrackConfig::init();
     displayDirty = true;
     lastDisplayTick = taskStartTick;
     renderIfNeeded(taskStartTick);
@@ -373,6 +451,7 @@ void process()
     const TickType_t now = xTaskGetTickCount();
     handleKey1(now, Key::isDown(KEY1));
     handleKey2(now, Key::isDown(KEY2));
+    handleDistanceDebugKeys(now);
     renderIfNeeded(now);
 }
 

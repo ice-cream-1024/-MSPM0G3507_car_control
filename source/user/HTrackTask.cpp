@@ -1,5 +1,6 @@
 #include "../../include/user/HTrackTask.h"
 
+#include "../../include/user/HTrackConfig.h"
 #include "../../include/user/Encoder.h"
 #include "../../include/user/Motor.h"
 #include "../../include/user/MotorControl.h"
@@ -272,10 +273,10 @@ int64_t getRightDistanceFromStart() {
     return Encoder::getRightTotal() - startRightTotal;
 }
 
-void updateDistanceTargetsFromBluetooth() {
-    // T2菜单任务不依赖蓝牙，始终使用固定的左右目标脉冲。
-    lapLeftDistance = H_TRACK_LEFT_DISTANCE_TARGET;
-    lapRightDistance = H_TRACK_RIGHT_DISTANCE_TARGET;
+void updateDistanceTargetsFromConfig() {
+    // T2使用OLED距离调试页调整后的左右目标脉冲。
+    lapLeftDistance = HTrackConfig::leftDistanceTarget();
+    lapRightDistance = HTrackConfig::rightDistanceTarget();
     lapTargetsReady = lapLeftDistance > 0 && lapRightDistance > 0;
 }
 
@@ -363,8 +364,8 @@ void init() {
     resetMarkerDetector();
     measuredLeftPulseSum = 0;
     measuredRightPulseSum = 0;
-    lapLeftDistance = H_TRACK_LEFT_DISTANCE_TARGET;
-    lapRightDistance = H_TRACK_RIGHT_DISTANCE_TARGET;
+    lapLeftDistance = HTrackConfig::leftDistanceTarget();
+    lapRightDistance = HTrackConfig::rightDistanceTarget();
     ballLeftDistance = H_TRACK_BALL_LEFT_DISTANCE_TARGET;
     ballRightDistance = H_TRACK_BALL_RIGHT_DISTANCE_TARGET;
     startLeftTotal = 0;
@@ -454,7 +455,7 @@ void measureField(const float baseSpeed,
 }
 
 void singleCarTrack(const float baseSpeed, const uint8_t trackPidId) {
-    updateDistanceTargetsFromBluetooth();
+    updateDistanceTargetsFromConfig();
 
     if (!lapTargetsReady || lapLeftDistance <= 0 || lapRightDistance <= 0) {
         Motor::emergencyStop();
