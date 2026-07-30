@@ -75,14 +75,7 @@ extern "C" {
 
 
 #define CPUCLK_FREQ                                                     80000000
-/* Defines for SYSPLL_ERR_01 Workaround */
-/* Represent 1.000 as 1000 */
-#define FLOAT_TO_INT_SCALE                                               (1000U)
-#define FCC_EXPECTED_RATIO                                                  2500
-#define FCC_UPPER_BOUND                       (FCC_EXPECTED_RATIO * (1 + 0.003))
-#define FCC_LOWER_BOUND                       (FCC_EXPECTED_RATIO * (1 - 0.003))
 
-bool SYSCFG_DL_SYSCTL_SYSPLL_init(void);
 
 
 /* Defines for Motor */
@@ -366,15 +359,12 @@ bool SYSCFG_DL_SYSCTL_SYSPLL_init(void);
 #define Ultrasonic_Echo_PIN                                     (DL_GPIO_PIN_14)
 #define Ultrasonic_Echo_IOMUX                                    (IOMUX_PINCM31)
 
-
 /* clang-format on */
 
 void SYSCFG_DL_init(void);
 void SYSCFG_DL_initPower(void);
 void SYSCFG_DL_GPIO_init(void);
 void SYSCFG_DL_SYSCTL_init(void);
-
-bool SYSCFG_DL_SYSCTL_SYSPLL_init(void);
 void SYSCFG_DL_Motor_init(void);
 void SYSCFG_DL_Beep_init(void);
 void SYSCFG_DL_Servo_init(void);

@@ -76,6 +76,9 @@
 #define ZDT_BEAM_DIRECTION_SIGN                1.0f
 #define ZDT_BEAM_ZERO_OFFSET_DEG               0.0f
 
+/* 二连杆执行机构：电机转角 → 水管倾角的运动方向。实测方向反了改 -1.0f。 */
+#define BEAM_MOTOR_DIRECTION_SIGN             -1.0f
+
 #ifdef __cplusplus
 namespace Tuning {
 

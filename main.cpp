@@ -20,6 +20,8 @@
 #include <include/user/TypeCUart.h>
 #include <include/user/Ultrasonic.h>
 #include <include/user/ZdtStepper.h>
+#include <include/user/BeamController.h>
+#include <include/user/Vision.h>
 
 /**************** ?????? ***************/
 
@@ -40,7 +42,9 @@
 #define ENABLE_ZDT_LOOPBACK_TASK 0
 #define ENABLE_ZDT_RAW_CAPTURE_TASK 0
 #define ENABLE_ZDT_TYPEC_COMMAND_TASK 0
-#define ENABLE_ZDT_BLUETOOTH_TASK 1
+#define ENABLE_VISION_TASK       1
+#define ENABLE_BEAM_CONTROL_TASK 1
+#define ENABLE_ZDT_BLUETOOTH_TASK 0
 
 /************ FreeRtos ????? ************/
 
@@ -60,6 +64,8 @@
 [[noreturn]] void vZdtUartLoopbackTask(void *pvParameters);
 [[noreturn]] void vZdtRawCaptureTask(void *pvParameters);
 [[noreturn]] void vZdtTypeCCommandTask(void *pvParameters);
+[[noreturn]] void vVisionTask(void *pvParameters);
+[[noreturn]] void vBeamControlTask(void *pvParameters);
 [[noreturn]] void vZdtBluetoothTask(void *pvParameters);
 
 // Type-C 测试任务创建状态: 调试 vTypeCUartTestTask 是否成功创建
@@ -74,6 +80,8 @@ static void initUserModules() {
     Oled::init();
     Ultrasonic::init();
     ZdtStepper::init();
+    Vision::init();
+    BeamController::init();
 
     // MotorControl::init() ??????? PID?????????????
     MotorControl::init();
@@ -143,6 +151,13 @@ static void createApplicationTasks() {
 
 #if ENABLE_ZDT_STEPPER_TASK
     xTaskCreate(vZdtStepperTask, "ZdtStepperTask", 192, nullptr, 2, nullptr);
+#endif
+#if ENABLE_VISION_TASK
+    xTaskCreate(vVisionTask, "VisionTask", 256, nullptr, 2, nullptr);
+#endif
+
+#if ENABLE_BEAM_CONTROL_TASK
+    xTaskCreate(vBeamControlTask, "BeamCtrlTask", 768, nullptr, 3, nullptr);
 #endif
 
 #if ENABLE_ZDT_TEST_TASK
@@ -545,6 +560,35 @@ static void applyTypeCAngle(const float angle) {
     }
 }
 
+[[noreturn]] void vVisionTask(void *pvParameters) {
+    (void) pvParameters;
+
+    while (true) {
+        Vision::inject();
+        vTaskDelay(pdMS_TO_TICKS(1));
+    }
+}
+
+[[noreturn]] void vBeamControlTask(void *pvParameters) {
+    (void) pvParameters;
+
+    // 等待步进电机启动完成后再进入控制循环。
+    while (true) {
+        const ZdtStepperState state = ZdtStepper::getState();
+        if (state.online && state.configured) {
+            break;
+        }
+        vTaskDelay(pdMS_TO_TICKS(100));
+    }
+
+    TypeCUart::sendLine("BEAM_CTRL_START");
+
+    while (true) {
+        BeamController::inject();
+        vTaskDelay(pdMS_TO_TICKS(20));
+    }
+}
+
 [[noreturn]] void vZdtBluetoothTask(void *pvParameters) {
     (void) pvParameters;
 
@@ -609,6 +653,16 @@ static void sendZdtStatus() {
     sendZdtHexFrame("tx=", state.lastTxFrame, state.lastTxLength);
     TypeCUart::send(" ");
     sendZdtHexFrame("rx=", state.lastRxFrame, state.lastRxLength);
+    TypeCUart::send(" ball_x=");
+    TypeCUart::sendFloat(Vision::getBallState().ball_x_mm, 1);
+    TypeCUart::send("mm vel=");
+    TypeCUart::sendFloat(Vision::getBallState().vel_mm_s, 1);
+    TypeCUart::send("mm/s det=");
+    TypeCUart::sendInt(Vision::getBallState().detected ? 1 : 0);
+    TypeCUart::send(" pipeRef=");
+    TypeCUart::sendFloat(BeamController::getPipeRefDeg(), 2);
+    TypeCUart::send(" mot=");
+    TypeCUart::sendFloat(BeamController::getMotorDeg(), 2);
     TypeCUart::sendLine("");
 }
 
@@ -633,8 +687,9 @@ static bool zdtReady() {
         if (key3 && !previousKey3) {
             if (zdtReady()) {
                 ZdtStepper::setCurrentPositionZero();
+                BeamController::resetToHorizontal();
                 angleStep = 0U;
-                TypeCUart::sendLine("ZDT_ZERO_REQUEST");
+                TypeCUart::sendLine("ZDT_ZERO_BEAM_OK");
             } else {
                 TypeCUart::sendLine("ZDT_ZERO_NOT_READY");
             }

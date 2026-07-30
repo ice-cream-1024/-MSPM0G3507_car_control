@@ -1,6 +1,6 @@
 r
 halt
-loadfile E:/TI/TiSmartCar/cmake-build-debug/TiSmartCar.elf
+loadfile D:/code_fromClion/ELC/cmake-build-debug/TiSmartCar.elf
 r
 go
 exit
