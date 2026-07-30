@@ -42,11 +42,18 @@
 #define H_TRACK_PID_2_KI                       0.0
 #define H_TRACK_PID_2_KD                       1.5
 
-/* 问题2：单车循迹一圈目标，保留原来的左右轮目标脉冲。 */
-#define H_TRACK_LEFT_DISTANCE_TARGET           10222LL
-#define H_TRACK_RIGHT_DISTANCE_TARGET          7398LL
-/* 编码器目标异常未触发时，超过目标一定距离后才允许3456保护急停。 */
-#define H_TRACK_MARKER_PROTECTION_PROGRESS     1.10
+/* 问题2：单车循迹一圈目标，保留当前分支的左右轮目标脉冲。 */
+#define H_TRACK_LEFT_DISTANCE_TARGET           11072LL
+#define H_TRACK_RIGHT_DISTANCE_TARGET          8248LL
+
+/* 问题2专用：接近目标后的减速和自动找线参数。 */
+#define H_TRACK_SINGLE_CONTROL_PERIOD_MS       10U
+#define H_TRACK_SINGLE_STOP_RAMP_TIME_MS      4000U
+#define H_TRACK_SINGLE_MARKER_MIN_PROGRESS     0.95
+#define H_TRACK_SINGLE_MARKER_CONFIRM_COUNT    3U
+#define H_TRACK_SINGLE_SEARCH_SPEED            150.0f
+#define H_TRACK_SINGLE_SEARCH_RANGE            400LL
+#define H_TRACK_SINGLE_SEARCH_PERIOD_MS        10U
 
 /* 问题4：A到B带小球行驶的独立目标脉冲。 */
 #define H_TRACK_BALL_LEFT_DISTANCE_TARGET     2215LL
@@ -111,14 +118,29 @@
 #ifdef __cplusplus
 namespace Tuning {
 
+/* T2停止原因，由调试任务异步发送到蓝牙，避免控制任务阻塞串口。 */
+enum class HTrackStopReason : uint8_t {
+    None = 0,
+    Key = 1,
+    Marker345 = 2,
+    Marker456 = 3,
+    Marker3456 = 4,
+    Encoder = 5,
+    AlignTimeout = 6,
+};
+
+inline volatile HTrackStopReason hTrackStopReason = HTrackStopReason::None;
+inline volatile HTrackStopReason hTrackAlignmentStartReason = HTrackStopReason::None;
+
 /* 来自蓝牙包 [slider,1,数值]：当前H题测试为左轮目标脉冲偏移量。 */
 inline float bluetoothSlider1 = 0.0f;
 
 /* 来自蓝牙包 [slider,2,数值]：当前H题测试为右轮目标脉冲偏移量。 */
 inline float bluetoothSlider2 = 0.0f;
 
-/* 来自蓝牙包 [slider,3,数值]：相对角度直行 PID 的 Kd。 */
-inline float bluetoothSlider3 = STRAIGHT_ANGLE_PID_KD;
+/* 来自蓝牙包 [slider,3,数值]：T2停止减速时间，单位：秒。 */
+inline float bluetoothSlider3 =
+    static_cast<float>(H_TRACK_SINGLE_STOP_RAMP_TIME_MS) / 1000.0f;
 
 /* 来自蓝牙包 [slider,4,数值]：相对角度直行目标速度，单位：脉冲/秒 pps。 */
 inline float bluetoothSlider4 = 0.0f;

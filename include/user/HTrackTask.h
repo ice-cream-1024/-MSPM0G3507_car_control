@@ -19,8 +19,8 @@ void init();
 // trackPidId 为循迹PID编号，目前支持1和2。
 void measureField(float baseSpeed, uint8_t lapCount, uint8_t trackPidId);
 
-// 单车循迹：编码器距离作为主要停车条件，3456作为保护急停条件。
-// 进入3456后保存起始编码器值，运行距离使用当前累计值减去该起始值。
+// 单车循迹：编码器距离负责进入停车找线阶段，345/456/3456负责最终定位停车。
+// 起步直接加速，接近目标时减速；进入找线阶段后使用直行速度在目标附近前后搜索。
 // trackPidId 为循迹PID编号，目前支持1和2。
 void singleCarTrack(float baseSpeed, uint8_t trackPidId);
 

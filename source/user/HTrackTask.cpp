@@ -21,13 +21,23 @@ enum class RunState : uint8_t {
     Idle,
     WaitStart,
     Running,
+    Aligning,
     Stopped,
     Error,
 };
 
-// bit0为实际最左侧，因此3456对应bit2~bit5。
+enum class AlignmentPhase : uint8_t {
+    None,
+    FirstDirection,
+    OppositeDirection,
+};
+
+// bit0为实际最左侧。T2允许三种接近终点的黑线组合。
+// 345 = 00011100，456 = 00111000，3456 = 00111100。
+constexpr uint8_t kMarker345 = 0x1CU;
+constexpr uint8_t kMarker456 = 0x38U;
 constexpr uint8_t kMarker3456 = 0x3CU;
-constexpr uint8_t kMarkerConfirmCount = 3U;
+constexpr uint8_t kMarkerConfirmCount = H_TRACK_SINGLE_MARKER_CONFIRM_COUNT;
 
 RunMode currentMode = RunMode::None;
 RunState currentState = RunState::Idle;
@@ -47,6 +57,14 @@ int64_t ballRightDistance = 0;
 bool ballTargetsReady = false;
 float ballCommandedSpeed = 0.0f;
 float ballSpeedSign = 1.0f;
+float singleCarCommandedSpeed = 0.0f;
+AlignmentPhase alignmentPhase = AlignmentPhase::None;
+int8_t alignmentFirstDirection = 1;
+int64_t alignmentPhaseStartLeft = 0;
+int64_t alignmentPhaseStartRight = 0;
+int64_t alignmentMarkerLeft = 0;
+int64_t alignmentMarkerRight = 0;
+bool alignmentDirectionPending = false;
 
 int64_t absInt64(const int64_t value) {
     return value < 0 ? -value : value;
@@ -64,18 +82,31 @@ float minFloat(const float left, const float right) {
     return left < right ? left : right;
 }
 
+int8_t signOfSpeed(const float speed) {
+    return speed < 0.0f ? -1 : 1;
+}
+
 void resetMarkerDetector() {
     markerSampleCount = 0U;
     markerLatched = false;
 }
 
-bool marker3456Event() {
-    const bool markerPresent = Tracker::readRaw() == kMarker3456;
+Tuning::HTrackStopReason markerStopEvent() {
+    const uint8_t raw = Tracker::readRaw();
+    Tuning::HTrackStopReason markerReason = Tuning::HTrackStopReason::None;
+    if (raw == kMarker345) {
+        markerReason = Tuning::HTrackStopReason::Marker345;
+    } else if (raw == kMarker456) {
+        markerReason = Tuning::HTrackStopReason::Marker456;
+    } else if (raw == kMarker3456) {
+        markerReason = Tuning::HTrackStopReason::Marker3456;
+    }
+    const bool markerPresent = markerReason != Tuning::HTrackStopReason::None;
 
     if (!markerPresent) {
         markerSampleCount = 0U;
         markerLatched = false;
-        return false;
+        return Tuning::HTrackStopReason::None;
     }
 
     if (markerSampleCount < kMarkerConfirmCount) {
@@ -84,10 +115,10 @@ bool marker3456Event() {
 
     if (markerSampleCount >= kMarkerConfirmCount && !markerLatched) {
         markerLatched = true;
-        return true;
+        return markerReason;
     }
 
-    return false;
+    return Tuning::HTrackStopReason::None;
 }
 
 bool consumeRequest(volatile bool &request) {
@@ -132,9 +163,90 @@ void enterMode(const RunMode mode, const uint8_t trackPidId) {
     }
 }
 
-void finishByEmergencyStop() {
+void finishByEmergencyStop(
+    const Tuning::HTrackStopReason reason = Tuning::HTrackStopReason::None) {
     Motor::emergencyStop();
+    if (reason != Tuning::HTrackStopReason::None) {
+        Tuning::hTrackStopReason = reason;
+    }
     currentState = RunState::Stopped;
+}
+
+void startAlignment(const float baseSpeed,
+                    const Tuning::HTrackStopReason initialReason,
+                    const bool markerTriggered,
+                    const int64_t markerLeft,
+                    const int64_t markerRight) {
+    Motor::emergencyStop();
+    currentState = RunState::Aligning;
+    alignmentPhase = AlignmentPhase::FirstDirection;
+    alignmentPhaseStartLeft = Encoder::getLeftTotal();
+    alignmentPhaseStartRight = Encoder::getRightTotal();
+    alignmentMarkerLeft = markerLeft;
+    alignmentMarkerRight = markerRight;
+    alignmentDirectionPending = markerTriggered;
+    Tuning::hTrackAlignmentStartReason = initialReason;
+
+    if (!markerTriggered) {
+        alignmentFirstDirection = signOfSpeed(baseSpeed);
+    }
+
+    resetMarkerDetector();
+}
+
+int64_t alignmentTravelDistance() {
+    const int64_t leftDelta = Encoder::getLeftTotal() - alignmentPhaseStartLeft;
+    const int64_t rightDelta = Encoder::getRightTotal() - alignmentPhaseStartRight;
+    return maxInt64(absInt64(leftDelta), absInt64(rightDelta));
+}
+
+void finishAlignment(const Tuning::HTrackStopReason reason) {
+    Motor::emergencyStop();
+    Tuning::hTrackStopReason = reason;
+    alignmentPhase = AlignmentPhase::None;
+    currentState = RunState::Stopped;
+}
+
+void processAlignment(const float baseSpeed) {
+    const Tuning::HTrackStopReason markerReason = markerStopEvent();
+    if (markerReason != Tuning::HTrackStopReason::None) {
+        finishAlignment(markerReason);
+        return;
+    }
+
+    if (alignmentDirectionPending) {
+        const int64_t deltaLeft = Encoder::getLeftTotal() - alignmentMarkerLeft;
+        const int64_t deltaRight = Encoder::getRightTotal() - alignmentMarkerRight;
+        const int64_t delta = (deltaLeft + deltaRight) / 2;
+
+        // 标志触发后如果车辆继续前冲，就反向寻找；没有明显位移时默认反向寻找。
+        alignmentFirstDirection = delta > 0 ? -1 :
+                                  (delta < 0 ? 1 : -signOfSpeed(baseSpeed));
+        alignmentPhaseStartLeft = Encoder::getLeftTotal();
+        alignmentPhaseStartRight = Encoder::getRightTotal();
+        alignmentDirectionPending = false;
+    }
+
+    const int64_t searchLimit = alignmentPhase == AlignmentPhase::FirstDirection
+                                    ? H_TRACK_SINGLE_SEARCH_RANGE
+                                    : 2LL * H_TRACK_SINGLE_SEARCH_RANGE;
+    if (alignmentTravelDistance() >= searchLimit) {
+        if (alignmentPhase == AlignmentPhase::FirstDirection) {
+            alignmentPhase = AlignmentPhase::OppositeDirection;
+            alignmentPhaseStartLeft = Encoder::getLeftTotal();
+            alignmentPhaseStartRight = Encoder::getRightTotal();
+            resetMarkerDetector();
+        } else {
+            finishAlignment(Tuning::HTrackStopReason::AlignTimeout);
+        }
+        return;
+    }
+
+    const int8_t direction = alignmentPhase == AlignmentPhase::FirstDirection
+                                 ? alignmentFirstDirection
+                                 : -alignmentFirstDirection;
+    MotorControl::straightByEncoder(
+        static_cast<float>(direction) * H_TRACK_SINGLE_SEARCH_SPEED);
 }
 
 void startFromMarker() {
@@ -142,6 +254,13 @@ void startFromMarker() {
     // 这样不要求系统上电时编码器累计值为零，也不会破坏全局累计计数。
     startLeftTotal = Encoder::getLeftTotal();
     startRightTotal = Encoder::getRightTotal();
+    if (currentMode == RunMode::SingleCar) {
+        singleCarCommandedSpeed = 0.0f;
+        alignmentPhase = AlignmentPhase::None;
+        alignmentDirectionPending = false;
+        Tuning::hTrackStopReason = Tuning::HTrackStopReason::None;
+        Tuning::hTrackAlignmentStartReason = Tuning::HTrackStopReason::None;
+    }
     currentState = RunState::Running;
 }
 
@@ -154,11 +273,9 @@ int64_t getRightDistanceFromStart() {
 }
 
 void updateDistanceTargetsFromBluetooth() {
-    // H题单车测试：滑块1/2分别作为左右目标脉冲的加减偏移量。
-    lapLeftDistance = H_TRACK_LEFT_DISTANCE_TARGET +
-                      static_cast<int64_t>(Tuning::bluetoothSlider1);
-    lapRightDistance = H_TRACK_RIGHT_DISTANCE_TARGET +
-                       static_cast<int64_t>(Tuning::bluetoothSlider2);
+    // T2菜单任务不依赖蓝牙，始终使用固定的左右目标脉冲。
+    lapLeftDistance = H_TRACK_LEFT_DISTANCE_TARGET;
+    lapRightDistance = H_TRACK_RIGHT_DISTANCE_TARGET;
     lapTargetsReady = lapLeftDistance > 0 && lapRightDistance > 0;
 }
 
@@ -169,6 +286,49 @@ void runLineTracking(const float baseSpeed) {
     }
 
     MotorControl::lineTrack(baseSpeed);
+}
+
+float singleCarStopSeconds() {
+    return static_cast<float>(H_TRACK_SINGLE_STOP_RAMP_TIME_MS) / 1000.0f;
+}
+
+float singleCarSpeedForRemainingDistance(const float baseSpeed,
+                                         const int64_t remainingDistance) {
+    const float requestedSpeed = baseSpeed >= 0.0f ? baseSpeed : -baseSpeed;
+    if (requestedSpeed == 0.0f) {
+        return 0.0f;
+    }
+
+    // T2起步直接给目标速度，不采用T4的缓启动斜坡。
+    if (singleCarCommandedSpeed <= 0.0f) {
+        singleCarCommandedSpeed = requestedSpeed;
+        return singleCarCommandedSpeed;
+    }
+
+    const float stopSeconds = singleCarStopSeconds();
+    const float deceleration = requestedSpeed / stopSeconds;
+    const float periodSeconds =
+        static_cast<float>(H_TRACK_SINGLE_CONTROL_PERIOD_MS) / 1000.0f;
+    const float brakingDistance =
+        (singleCarCommandedSpeed * singleCarCommandedSpeed) /
+        (2.0f * deceleration);
+
+    if (static_cast<float>(remainingDistance) > brakingDistance) {
+        singleCarCommandedSpeed = requestedSpeed;
+        return singleCarCommandedSpeed;
+    }
+
+    const float distanceLimitedSpeed = std::sqrt(
+        2.0f * deceleration * static_cast<float>(remainingDistance));
+    const float speedStep = deceleration * periodSeconds;
+    const float nextSpeed = singleCarCommandedSpeed - speedStep;
+    singleCarCommandedSpeed = nextSpeed > distanceLimitedSpeed
+                                  ? nextSpeed
+                                  : distanceLimitedSpeed;
+    if (singleCarCommandedSpeed < 0.0f) {
+        singleCarCommandedSpeed = 0.0f;
+    }
+    return singleCarCommandedSpeed;
 }
 
 float rampSpeed(const float currentSpeed,
@@ -211,13 +371,25 @@ void init() {
     startRightTotal = 0;
     ballCommandedSpeed = 0.0f;
     ballSpeedSign = 1.0f;
+    singleCarCommandedSpeed = 0.0f;
+    alignmentPhase = AlignmentPhase::None;
+    alignmentFirstDirection = 1;
+    alignmentPhaseStartLeft = 0;
+    alignmentPhaseStartRight = 0;
+    alignmentMarkerLeft = 0;
+    alignmentMarkerRight = 0;
+    alignmentDirectionPending = false;
     lapTargetsReady = lapLeftDistance > 0 && lapRightDistance > 0;
     ballTargetsReady = ballLeftDistance > 0 && ballRightDistance > 0;
     Tuning::hTrackStartRequest = false;
     Tuning::hTrackStopRequest = false;
+    Tuning::hTrackStopReason = Tuning::HTrackStopReason::None;
+    Tuning::hTrackAlignmentStartReason = Tuning::HTrackStopReason::None;
     // 当前H题测试把滑块1/2用作左右目标偏移，初始偏移为0。
     Tuning::bluetoothSlider1 = 0.0f;
     Tuning::bluetoothSlider2 = 0.0f;
+    Tuning::bluetoothSlider3 =
+        static_cast<float>(H_TRACK_SINGLE_STOP_RAMP_TIME_MS) / 1000.0f;
     MotorControl::stop();
 }
 
@@ -314,6 +486,11 @@ void singleCarTrack(const float baseSpeed, const uint8_t trackPidId) {
         return;
     }
 
+    if (currentState == RunState::Aligning) {
+        processAlignment(baseSpeed);
+        return;
+    }
+
     if (currentState == RunState::WaitStart) {
         // 等待开始时KEY2仅确认保持停车，不能遗留到下一次启动。
         if (consumeRequest(Tuning::hTrackStopRequest)) {
@@ -332,7 +509,7 @@ void singleCarTrack(const float baseSpeed, const uint8_t trackPidId) {
     // KEY2为人工急停，优先级高于自动距离停车，防止电机继续转动。
     if (consumeRequest(Tuning::hTrackStopRequest)) {
         consumeRequest(Tuning::hTrackStartRequest);
-        finishByEmergencyStop();
+        finishByEmergencyStop(Tuning::HTrackStopReason::Key);
         return;
     }
     // 运行过程中KEY1不参与控制，避免残留请求在停车后误启动下一圈。
@@ -344,23 +521,41 @@ void singleCarTrack(const float baseSpeed, const uint8_t trackPidId) {
     const double rightRatio =
         static_cast<double>(absInt64(getRightDistanceFromStart())) /
         static_cast<double>(lapRightDistance);
-    const double progress = (leftRatio + rightRatio) / 2.0;
     const bool leftTargetReached = leftRatio >= 1.0;
     const bool rightTargetReached = rightRatio >= 1.0;
 
     // 正常停车以左右轮各自达到目标为准，避免一侧提前时平均值误判。
     if (leftTargetReached && rightTargetReached) {
-        finishByEmergencyStop();
+        startAlignment(baseSpeed,
+                       Tuning::HTrackStopReason::Encoder,
+                       false,
+                       Encoder::getLeftTotal(),
+                       Encoder::getRightTotal());
         return;
     }
 
-    // 3456只作为编码器失效或目标配置异常时的保护，不能在目标前提前停车。
-    if (progress >= H_TRACK_MARKER_PROTECTION_PROGRESS && marker3456Event()) {
-        finishByEmergencyStop();
+    // 只在接近目标后启用标志急停，避免起点或赛道中间的相同图案误触发。
+    const bool nearTarget = leftRatio >= H_TRACK_SINGLE_MARKER_MIN_PROGRESS &&
+                            rightRatio >= H_TRACK_SINGLE_MARKER_MIN_PROGRESS;
+    const Tuning::HTrackStopReason markerReason =
+        nearTarget ? markerStopEvent() : Tuning::HTrackStopReason::None;
+    if (markerReason != Tuning::HTrackStopReason::None) {
+        startAlignment(baseSpeed,
+                       markerReason,
+                       true,
+                       Encoder::getLeftTotal(),
+                       Encoder::getRightTotal());
         return;
     }
 
-    runLineTracking(baseSpeed);
+    const int64_t leftRemaining = maxInt64(
+        0, lapLeftDistance - absInt64(getLeftDistanceFromStart()));
+    const int64_t rightRemaining = maxInt64(
+        0, lapRightDistance - absInt64(getRightDistanceFromStart()));
+    const int64_t remainingDistance = maxInt64(leftRemaining, rightRemaining);
+    const float commandedSpeed =
+        singleCarSpeedForRemainingDistance(baseSpeed, remainingDistance);
+    runLineTracking(baseSpeed >= 0.0f ? commandedSpeed : -commandedSpeed);
 }
 
 bool isSingleCarFinished() {
