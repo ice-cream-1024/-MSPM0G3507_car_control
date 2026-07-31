@@ -109,8 +109,17 @@
 #define BALL_BALANCE_POSITION_PID_KI_DEG_PER_CM          0.1f
 #define BALL_BALANCE_POSITION_PID_KD_DEG_PER_CM          0.0f
 
+/*
+ * 目标位置静态补偿：不同目标位置由于水管挠度、支撑摩擦和机构误差，
+ * 即使小球速度为0，也可能需要不同的水管角度才能保持不动。
+ * 静态补偿 = 固定偏置 + 目标位置(cm) * 位置斜率。
+ * 初次测试保持为0，确认方向后再根据实测稳态误差调整斜率。
+ */
+#define BALL_BALANCE_STATIC_TARGET_BIAS_DEG              0.0f
+#define BALL_BALANCE_STATIC_TARGET_SLOPE_DEG_PER_CM     0.0f
+
 /* 条件积分只在目标附近且小球速度较低时生效。 */
-#define BALL_BALANCE_INTEGRAL_ENABLE_ERROR_MM            30.0f
+#define BALL_BALANCE_INTEGRAL_ENABLE_ERROR_MM            80.0f
 #define BALL_BALANCE_INTEGRAL_ENABLE_SPEED_MM_PER_S      20.0f
 #define BALL_BALANCE_INTEGRAL_OUTPUT_LIMIT_DEG            2.0f
 #define BALL_BALANCE_CONTROL_PERIOD_S                    0.020f

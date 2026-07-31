@@ -175,6 +175,7 @@ bool BeamController::calculateOnly(const VisionBallState &ball)
     const float positionErrorMm =
         ball.ballXMm - BALL_BALANCE_TARGET_X_MM;
     const float positionCm = positionErrorMm / 10.0f;
+    const float targetPositionCm = BALL_BALANCE_TARGET_X_MM / 10.0f;
     const float velocityCmPerS = ball.velocityMmPerS / 10.0f;
 
 #if BALL_BALANCE_CROSSING_SIGN_ENABLE
@@ -275,7 +276,11 @@ bool BeamController::calculateOnly(const VisionBallState &ball)
     const float velocityOut =
         BALL_BALANCE_VELOCITY_PID_KP_DEG_PER_CM_S *
         velocityGainScale * velocityCmPerS;
-    float pipeTarget = positionOut + positionIntegralOut + velocityOut +
+    const float staticTargetBiasOut =
+        BALL_BALANCE_STATIC_TARGET_BIAS_DEG +
+        BALL_BALANCE_STATIC_TARGET_SLOPE_DEG_PER_CM * targetPositionCm;
+    float pipeTarget = staticTargetBiasOut + positionOut +
+                       positionIntegralOut + velocityOut +
                        accelerationFeedforwardDeg;
 
     if (pipeTarget > kPipeMaxDeg) {
