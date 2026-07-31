@@ -368,6 +368,7 @@ static void createApplicationTasks() {
     (void) pvParameters;
 
     float previousMotorAngle = 0.0f;
+    float previousActualMotorAngle = 0.0f;
     bool hasPreviousMotorAngle = false;
     float previousBallPosition = 0.0f;
     float previousBallVelocity = 0.0f;
@@ -394,32 +395,36 @@ static void createApplicationTasks() {
             previousBallVelocity = state.velocityMmPerS;
         }
 
-        /* VOFA使用纯数字CSV：每一个K230帧输出一次。 */
+        /* VOFA五通道：位置、速度、目标角度、实际角度、目标角度变化量。 */
         TypeCUart::sendFloat(outputPosition, 2);
         TypeCUart::send(",");
         TypeCUart::sendFloat(outputVelocity, 2);
         TypeCUart::send(",");
 
         if (calculated) {
-            // VOFA显示最终送入ZDT脉冲换算的电机角度，与实际控制方向保持一致。
-            const float motorAngle =
-                BeamController::getMotorCommandDeg() *
-                    ZDT_BEAM_TRANSMISSION_RATIO * ZDT_BEAM_DIRECTION_SIGN +
-                ZDT_BEAM_ZERO_OFFSET_DEG;
+            const ZdtStepperState stepper = ZdtStepper::getState();
+            /* 目标和实际都使用ZDT状态中的同一角度坐标，便于直接比较。 */
+            const float motorAngle = stepper.targetAngleDeg;
+            const float actualMotorAngle = stepper.actualAngleDeg;
             const float relativeAngle = hasPreviousMotorAngle
                 ? motorAngle - previousMotorAngle
                 : 0.0f;
 
             TypeCUart::sendFloat(motorAngle, 2);
             TypeCUart::send(",");
+            TypeCUart::sendFloat(actualMotorAngle, 2);
+            TypeCUart::send(",");
             TypeCUart::sendFloat(relativeAngle, 2);
             TypeCUart::sendLine("");
 
             previousMotorAngle = motorAngle;
+            previousActualMotorAngle = actualMotorAngle;
             hasPreviousMotorAngle = true;
         } else {
-            /* 未检测到钢球时四个通道全部保持上一帧有效状态。 */
+            /* 未检测到钢球时五个通道全部保持上一帧有效状态。 */
             TypeCUart::sendFloat(previousMotorAngle, 2);
+            TypeCUart::send(",");
+            TypeCUart::sendFloat(previousActualMotorAngle, 2);
             TypeCUart::send(",0.00");
             TypeCUart::sendLine("");
         }

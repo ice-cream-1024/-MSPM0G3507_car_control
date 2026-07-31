@@ -61,19 +61,21 @@
 #define GYRO_RATE_PID_KI                       0.0
 #define GYRO_RATE_PID_KD                       0.0
 
-/* 平衡钢珠位置 PID：位置误差 -> 水管目标角度，单位：度。 */
-#define BALL_BALANCE_TARGET_X_MM              -1.2f
-#define BALL_BALANCE_POSITION_PID_KP_DEG_PER_CM       0.3f
-#define BALL_BALANCE_POSITION_PID_KI_DEG_PER_CM       0.0f
-#define BALL_BALANCE_POSITION_PID_KD_DEG_PER_CM       0.0f
-
-/* 平衡钢珠速度 PID：小球速度 -> 水管目标角度，单位：度。 */
-/* 速度为正时输出也为正，保持当前已经验证过的纠偏方向。 */
-#define BALL_BALANCE_VELOCITY_PID_KP_DEG_PER_CM_S     1.0f
-#define BALL_BALANCE_VELOCITY_PID_KI_DEG_PER_CM_S     0.0f
-#define BALL_BALANCE_VELOCITY_PID_KD_DEG_PER_CM_S     0.0f
-/* 小球位置从正侧穿过零点到负侧时，是否将电机输出整体取反。 */
-#define BALL_BALANCE_CROSSING_SIGN_ENABLE     0
+/* 平衡钢珠增量控制：只使用小球位置和速度，不使用水管水平角基准。 */
+#define BALL_BALANCE_TARGET_X_MM                         0.0f
+/* 位置误差 -> 电机修正角速度，单位：度/秒/厘米。速度环测试时设为0。 */
+#define BALL_BALANCE_INCREMENTAL_POSITION_KP_DEG_S_PER_CM       0.0f
+/* 小球速度 -> 电机修正角速度，单位：度/秒/(厘米/秒)。 */
+#define BALL_BALANCE_INCREMENTAL_VELOCITY_KV_DEG_S_PER_CM_S   600.0f
+/* 控制方向；若小球偏向一侧后继续远离目标，只改这个符号。 */
+#define BALL_BALANCE_INCREMENTAL_OUTPUT_SIGN                 1.0f
+/* 控制任务周期，必须与 vBeamMotorTask 的周期一致。 */
+#define BALL_BALANCE_CONTROL_PERIOD_S                        0.020f
+/*
+ * 角速度修正转换为即时角度修正的时间尺度，单位：秒。
+ * 速度为0时，目标角度回到启动时的电机角度基准，不再累加。
+ */
+#define BALL_BALANCE_VELOCITY_RESPONSE_TIME_S                0.10f
 
 /* 超声波避障阈值，单位 cm。当前 Ultrasonic 只负责测距，控制逻辑后面再接。 */
 #define ULTRASONIC_STOP_DISTANCE_CM            15.0f
