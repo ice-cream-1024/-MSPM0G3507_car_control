@@ -201,7 +201,7 @@ static void createApplicationTasks() {
 [[noreturn]] void vHT2TrackControlTask(void *pvParameters) {
     (void) pvParameters;
 
-    constexpr float kT2TrackSpeed = 760.0f;
+    constexpr float kT2TrackSpeed = 900.0f;
     constexpr uint8_t kT2TrackPidId = 1U;
     constexpr float kT4TrackSpeed = 500.0f;
     constexpr uint8_t kT4TrackPidId = 2U;

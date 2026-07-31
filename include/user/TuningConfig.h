@@ -33,9 +33,9 @@
 #define TRACKER_PID_KD                         1.4
 
 /* H题1号循迹 PID：空车循迹。 */
-#define H_TRACK_PID_1_KP                       95.0
+#define H_TRACK_PID_1_KP                       120.0
 #define H_TRACK_PID_1_KI                       0.0
-#define H_TRACK_PID_1_KD                       2.9
+#define H_TRACK_PID_1_KD                       3.0
 
 /* H题2号循迹 PID：带小球循迹。 */
 #define H_TRACK_PID_2_KP                       30.0
