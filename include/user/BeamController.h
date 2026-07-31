@@ -6,6 +6,14 @@
 #include "Base.h"
 #include "Vision.h"
 
+/* BeamController使用的控制阶段。 */
+enum class BeamControlProfile : uint8_t {
+    Balance,
+    TrajectoryMove,
+    TrajectoryReversal,
+    TrajectoryFinal
+};
+
 /*
  * 钢球位置到执行机构角度的计算模块。
  *
@@ -23,6 +31,20 @@ public:
 
     /* 使用指定的Vision帧完成一次计算，保证输出与该帧一一对应。 */
     static bool calculateOnly(const VisionBallState &ball);
+
+    /* 设置外部绝对位置和速度目标，供轨迹测试任务使用。 */
+    static void setTarget(float positionMm, float velocityMmPerS,
+                          float accelerationMmPerS2 = 0.0f);
+
+    /* 清除外部目标，恢复使用 TuningConfig.h 中的固定平衡目标。 */
+    static void clearTarget();
+
+    /* 设置轨迹任务当前控制阶段，决定是否启用反拉与回正。 */
+    static void setControlProfile(BeamControlProfile profile);
+
+    /* 最近一次计算使用的绝对位置目标和速度目标。 */
+    static float getTargetPositionMm();
+    static float getTargetVelocityMmPerS();
 
     /* 计算并在ZDT已就绪时发送目标角度。无有效目标时保持上一次目标。 */
     static bool inject();

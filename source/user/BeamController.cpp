@@ -4,6 +4,9 @@
 #include "Vision.h"
 #include "ZdtStepper.h"
 
+#include <FreeRTOS.h>
+#include <task.h>
+
 #include <cmath>
 
 namespace {
@@ -32,6 +35,35 @@ float positionIntegral = 0.0f;
 bool calculationValid = false;
 bool brakeActive = false;
 bool returnActive = false;
+bool targetOverrideEnabled = false;
+float targetOverridePositionMm = BALL_BALANCE_TARGET_X_MM;
+float targetOverrideVelocityMmPerS = 0.0f;
+float targetOverrideAccelerationMmPerS2 = 0.0f;
+BeamControlProfile controlProfile = BeamControlProfile::Balance;
+
+void readControlTarget(float *positionMm, float *velocityMmPerS,
+                       float *accelerationMmPerS2,
+                       BeamControlProfile *profile)
+{
+    if (positionMm == nullptr || velocityMmPerS == nullptr ||
+        accelerationMmPerS2 == nullptr || profile == nullptr) {
+        return;
+    }
+
+    *positionMm = BALL_BALANCE_TARGET_X_MM;
+    *velocityMmPerS = 0.0f;
+    *accelerationMmPerS2 = 0.0f;
+    *profile = BeamControlProfile::Balance;
+
+    taskENTER_CRITICAL();
+    if (targetOverrideEnabled) {
+        *positionMm = targetOverridePositionMm;
+        *velocityMmPerS = targetOverrideVelocityMmPerS;
+        *accelerationMmPerS2 = targetOverrideAccelerationMmPerS2;
+        *profile = controlProfile;
+    }
+    taskEXIT_CRITICAL();
+}
 
 float inverseKinematics(const float pipeDeg)
 {
@@ -83,16 +115,20 @@ float clampValue(const float value, const float lower, const float upper)
     return value;
 }
 
-void updatePositionIntegral(const VisionBallState &ball)
+void updatePositionIntegral(const VisionBallState &ball,
+                            const float targetPositionMm,
+                            const BeamControlProfile profile)
 {
     if (BALL_BALANCE_POSITION_PID_KI_DEG_PER_CM <= 0.0f ||
-        !ball.detected) {
+        !ball.detected ||
+        (profile != BeamControlProfile::Balance &&
+         profile != BeamControlProfile::TrajectoryFinal)) {
         positionIntegral = 0.0f;
         return;
     }
 
     const float positionErrorMm =
-        ball.ballXMm - BALL_BALANCE_TARGET_X_MM;
+        ball.ballXMm - targetPositionMm;
     const bool insidePositionWindow =
         fabsf(positionErrorMm) <= BALL_BALANCE_INTEGRAL_ENABLE_ERROR_MM;
     const bool insideVelocityWindow =
@@ -126,6 +162,11 @@ void BeamController::init()
     positionIntegral = 0.0f;
     brakeActive = false;
     returnActive = false;
+    targetOverrideEnabled = false;
+    targetOverridePositionMm = BALL_BALANCE_TARGET_X_MM;
+    targetOverrideVelocityMmPerS = 0.0f;
+    targetOverrideAccelerationMmPerS2 = 0.0f;
+    controlProfile = BeamControlProfile::Balance;
     calculationValid = false;
 }
 
@@ -141,11 +182,57 @@ bool BeamController::calculateOnly(const VisionBallState &ball)
         return false;
     }
 
+    float targetPositionMm = BALL_BALANCE_TARGET_X_MM;
+    float targetVelocityMmPerS = 0.0f;
+    BeamControlProfile profile = BeamControlProfile::Balance;
+    float targetAccelerationMmPerS2 = 0.0f;
+    readControlTarget(&targetPositionMm, &targetVelocityMmPerS,
+                      &targetAccelerationMmPerS2, &profile);
+
     // 保持当前已验证的纠偏方向：位置误差定义为“当前位置 - 目标位置”。
     const float positionErrorMm =
-        ball.ballXMm - BALL_BALANCE_TARGET_X_MM;
+        ball.ballXMm - targetPositionMm;
     const float positionCm = positionErrorMm / 10.0f;
-    const float velocityCmPerS = ball.velocityMmPerS / 10.0f;
+    const float velocityCmPerS =
+        (ball.velocityMmPerS - targetVelocityMmPerS) / 10.0f;
+
+    /*
+     * 正负5cm任务使用独立的轨迹控制器：
+     *   位置误差负责跟踪xRef，速度误差负责跟踪vRef，
+     *   加速度前馈初始为0，只保留接口方便后续标定。
+     * 该分支不使用普通平衡模式的积分、反拉或回正逻辑。
+     */
+    if (profile != BeamControlProfile::Balance) {
+        positionIntegral = 0.0f;
+        const float trajectoryAccelerationMPerS2 =
+            targetAccelerationMmPerS2 / 1000.0f;
+        float pipeTarget =
+            BALL_TRAJECTORY_POSITION_KP_DEG_PER_CM * positionCm +
+            BALL_TRAJECTORY_VELOCITY_KP_DEG_PER_CM_S * velocityCmPerS +
+            BALL_TRAJECTORY_ACCELERATION_FF_DEG_PER_M_S2 *
+                trajectoryAccelerationMPerS2;
+
+        if (pipeTarget > BALL_TRAJECTORY_PIPE_MAX_DEG) {
+            pipeTarget = BALL_TRAJECTORY_PIPE_MAX_DEG;
+        } else if (pipeTarget < BALL_TRAJECTORY_PIPE_MIN_DEG) {
+            pipeTarget = BALL_TRAJECTORY_PIPE_MIN_DEG;
+        }
+
+        const float motorTarget = inverseKinematics(pipeTarget);
+        if (!std::isfinite(motorTarget)) {
+            calculationValid = false;
+            return false;
+        }
+
+        brakeActive = false;
+        returnActive = false;
+        pipeRefDeg = pipeTarget;
+        motorDeg = motorTarget;
+        motorCommandDeg = balanceOutputSign *
+                          (motorTarget - kMotorHorizontalDeg);
+        calculationValid = true;
+        return true;
+    }
 
 #if BALL_BALANCE_CROSSING_SIGN_ENABLE
     int currentPositionSign = 0;
@@ -188,16 +275,23 @@ bool BeamController::calculateOnly(const VisionBallState &ball)
     const bool movingTowardTarget =
         positionErrorMm * ball.velocityMmPerS < 0.0f;
 
-    if (movingTowardTarget &&
-        BALL_BALANCE_BRAKE_DECEL_MM_PER_S2 > 0.0f) {
+    float brakeDecelMmPerS2 = BALL_BALANCE_BRAKE_DECEL_MM_PER_S2;
+    float brakeMarginMm = BALL_BALANCE_BRAKE_MARGIN_MM;
+    float brakeVelocityGainScale = BALL_BALANCE_BRAKE_VELOCITY_GAIN_SCALE;
+    float brakeTransitionMm = BALL_BALANCE_BRAKE_TRANSITION_MM;
+    float returnWindowMm = BALL_BALANCE_RETURN_WINDOW_MM;
+
+    const bool useBrakeAndReturn = profile == BeamControlProfile::Balance;
+    if (useBrakeAndReturn && movingTowardTarget &&
+        brakeDecelMmPerS2 > 0.0f) {
         const float stoppingDistanceMm =
             (absVelocityMmPerS * absVelocityMmPerS) /
-            (2.0f * BALL_BALANCE_BRAKE_DECEL_MM_PER_S2);
+            (2.0f * brakeDecelMmPerS2);
         const float brakeEndDistanceMm =
-            stoppingDistanceMm + BALL_BALANCE_BRAKE_MARGIN_MM;
+            stoppingDistanceMm + brakeMarginMm;
         const float transitionMm =
-            BALL_BALANCE_BRAKE_TRANSITION_MM > 0.0f
-                ? BALL_BALANCE_BRAKE_TRANSITION_MM
+            brakeTransitionMm > 0.0f
+                ? brakeTransitionMm
                 : 1.0f;
         brakeBlend = clampUnit(
             (brakeEndDistanceMm + transitionMm - absErrorMm) /
@@ -210,15 +304,22 @@ bool BeamController::calculateOnly(const VisionBallState &ball)
          */
         const float predictedStopDistanceMm =
             ball.velocityMmPerS * absVelocityMmPerS /
-            (2.0f * BALL_BALANCE_BRAKE_DECEL_MM_PER_S2);
+            (2.0f * brakeDecelMmPerS2);
         const float predictedStopErrorMm =
             positionErrorMm + predictedStopDistanceMm;
-        const float returnWindowMm =
-            BALL_BALANCE_RETURN_WINDOW_MM > 0.0f
-                ? BALL_BALANCE_RETURN_WINDOW_MM
+        returnWindowMm =
+            returnWindowMm > 0.0f
+                ? returnWindowMm
                 : 1.0f;
         returnBlend = 1.0f - clampUnit(
             fabsf(predictedStopErrorMm) / returnWindowMm);
+    }
+
+    if (!useBrakeAndReturn) {
+        brakeBlend = 0.0f;
+        returnBlend = 0.0f;
+        brakeActive = false;
+        returnActive = false;
     }
 
     const float effectiveBrakeBlend = brakeBlend * (1.0f - returnBlend);
@@ -240,17 +341,23 @@ bool BeamController::calculateOnly(const VisionBallState &ball)
         }
     }
     const float velocityGainScale =
-        1.0f + (BALL_BALANCE_BRAKE_VELOCITY_GAIN_SCALE - 1.0f) *
+        1.0f + (brakeVelocityGainScale - 1.0f) *
                    effectiveBrakeBlend;
     const float velocityOut =
         BALL_BALANCE_VELOCITY_PID_KP_DEG_PER_CM_S *
         velocityGainScale * velocityCmPerS;
     float pipeTarget = positionOut + positionIntegralOut + velocityOut;
+    float pipeMinDeg = kPipeMinDeg;
+    float pipeMaxDeg = kPipeMaxDeg;
+    if (profile != BeamControlProfile::Balance) {
+        pipeMinDeg = BALL_TRAJECTORY_PIPE_MIN_DEG;
+        pipeMaxDeg = BALL_TRAJECTORY_PIPE_MAX_DEG;
+    }
 
-    if (pipeTarget > kPipeMaxDeg) {
-        pipeTarget = kPipeMaxDeg;
-    } else if (pipeTarget < kPipeMinDeg) {
-        pipeTarget = kPipeMinDeg;
+    if (pipeTarget > pipeMaxDeg) {
+        pipeTarget = pipeMaxDeg;
+    } else if (pipeTarget < pipeMinDeg) {
+        pipeTarget = pipeMinDeg;
     }
 
     const float motorTarget = inverseKinematics(pipeTarget);
@@ -275,19 +382,89 @@ bool BeamController::inject()
     }
 
     const VisionBallState ball = Vision::getBallState();
-    updatePositionIntegral(ball);
+    float targetPositionMm = BALL_BALANCE_TARGET_X_MM;
+    float targetVelocityMmPerS = 0.0f;
+    BeamControlProfile profile = BeamControlProfile::Balance;
+    float targetAccelerationMmPerS2 = 0.0f;
+    readControlTarget(&targetPositionMm, &targetVelocityMmPerS,
+                      &targetAccelerationMmPerS2, &profile);
+    updatePositionIntegral(ball, targetPositionMm, profile);
     if (!calculateOnly(ball)) {
         return false;
     }
 
     const ZdtStepperMotionMode motionMode =
-        returnActive
+        profile == BeamControlProfile::TrajectoryReversal
+            ? ZdtStepperMotionMode::Normal
+            : (returnActive
             ? ZdtStepperMotionMode::Return
             : (brakeActive ? ZdtStepperMotionMode::Brake
-                           : ZdtStepperMotionMode::Normal);
+                           : ZdtStepperMotionMode::Normal));
     ZdtStepper::setMotionMode(motionMode);
 
     return ZdtStepper::setAngle(motorCommandDeg);
+}
+
+void BeamController::setTarget(const float positionMm,
+                               const float velocityMmPerS,
+                               const float accelerationMmPerS2)
+{
+    if (!std::isfinite(positionMm) || !std::isfinite(velocityMmPerS) ||
+        !std::isfinite(accelerationMmPerS2)) {
+        return;
+    }
+
+    taskENTER_CRITICAL();
+    targetOverridePositionMm = positionMm;
+    targetOverrideVelocityMmPerS = velocityMmPerS;
+    targetOverrideAccelerationMmPerS2 = accelerationMmPerS2;
+    targetOverrideEnabled = true;
+    taskEXIT_CRITICAL();
+}
+
+void BeamController::clearTarget()
+{
+    taskENTER_CRITICAL();
+    targetOverrideEnabled = false;
+    targetOverridePositionMm = BALL_BALANCE_TARGET_X_MM;
+    targetOverrideVelocityMmPerS = 0.0f;
+    targetOverrideAccelerationMmPerS2 = 0.0f;
+    controlProfile = BeamControlProfile::Balance;
+    taskEXIT_CRITICAL();
+}
+
+void BeamController::setControlProfile(const BeamControlProfile profile)
+{
+    taskENTER_CRITICAL();
+    controlProfile = profile;
+    if (profile != BeamControlProfile::Balance &&
+        profile != BeamControlProfile::TrajectoryFinal) {
+        brakeActive = false;
+        returnActive = false;
+    }
+    taskEXIT_CRITICAL();
+}
+
+float BeamController::getTargetPositionMm()
+{
+    float target = BALL_BALANCE_TARGET_X_MM;
+    taskENTER_CRITICAL();
+    if (targetOverrideEnabled) {
+        target = targetOverridePositionMm;
+    }
+    taskEXIT_CRITICAL();
+    return target;
+}
+
+float BeamController::getTargetVelocityMmPerS()
+{
+    float target = 0.0f;
+    taskENTER_CRITICAL();
+    if (targetOverrideEnabled) {
+        target = targetOverrideVelocityMmPerS;
+    }
+    taskEXIT_CRITICAL();
+    return target;
 }
 
 bool BeamController::resetToHorizontal()

@@ -22,6 +22,7 @@
 #include <include/user/ZdtStepper.h>
 #include <include/user/Vision.h>
 #include <include/user/BeamController.h>
+#include <include/user/BallTrajectory.h>
 
 /**************** ?????? ***************/
 
@@ -80,6 +81,7 @@ static void initUserModules() {
     ZdtStepper::init();
     Vision::init();
     BeamController::init();
+    BallTrajectory::init();
 }
 
 static void createApplicationTasks() {
@@ -344,21 +346,18 @@ static void createApplicationTasks() {
 {
     (void) pvParameters;
 
-    bool previousKey3 = false;
-
     while (true) {
-        /* KEY3：机械横梁已经水平时，将当前位置设为ZDT零点。 */
-        const bool key3 = Key::isDown(KEY3);
-        if (key3 && !previousKey3) {
-            const ZdtStepperState stepper = ZdtStepper::getState();
-            if (stepper.online && stepper.enabled && stepper.configured) {
-                BeamController::resetToHorizontal();
+        /* 上电后等待K230和ZDT就绪，然后自动记录相对0点并开始测试。 */
+        if (BallTrajectory::getPhase() == BallTrajectoryPhase::Idle) {
+            BallTrajectory::start();
+        }
+
+        if (BallTrajectory::isActive()) {
+            BallTrajectory::inject();
+            if (BallTrajectory::isActive()) {
+                BeamController::inject();
             }
         }
-        previousKey3 = key3;
-
-        /* 只有检测到钢球且ZDT已就绪时，才发送新的目标角度。 */
-        BeamController::inject();
         vTaskDelay(pdMS_TO_TICKS(20));
     }
 }

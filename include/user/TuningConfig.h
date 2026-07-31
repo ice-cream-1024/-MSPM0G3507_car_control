@@ -91,6 +91,26 @@
 /* 预计停止位置进入该窗口后，快速撤销额外刹车增益，单位：mm。 */
 #define BALL_BALANCE_RETURN_WINDOW_MM                 8.0f
 
+/* 小球轨迹测试：0mm -> +50mm -> -50mm。 */
+#define BALL_TRAJECTORY_POSITIVE_TARGET_MM            50.0f
+#define BALL_TRAJECTORY_NEGATIVE_TARGET_MM           -50.0f
+/* 两段平滑轨迹的时间，单位ms；总时间需小于题目要求的5s。 */
+#define BALL_TRAJECTORY_POSITIVE_TIME_MS             1500U
+#define BALL_TRAJECTORY_REVERSE_TIME_MS              2000U
+#define BALL_TRAJECTORY_MAX_TIME_MS                  4800U
+/* 最终位置和速度判定。 */
+#define BALL_TRAJECTORY_POSITION_TOLERANCE_MM         3.0f
+#define BALL_TRAJECTORY_FINISH_SPEED_TOLERANCE_MM_PER_S 15.0f
+#define BALL_TRAJECTORY_HOLD_TIME_MS                  200U
+/* 正负5cm任务专用控制器，单位分别为 度/cm、度/(cm/s)。 */
+#define BALL_TRAJECTORY_POSITION_KP_DEG_PER_CM        0.30f
+#define BALL_TRAJECTORY_VELOCITY_KP_DEG_PER_CM_S      0.35f
+/* 加速度前馈初始关闭，先验证位置/速度反馈方向。 */
+#define BALL_TRAJECTORY_ACCELERATION_FF_DEG_PER_M_S2  0.0f
+/* 轨迹任务专用水管目标角度限制，避免控制器直接打到机械限位。 */
+#define BALL_TRAJECTORY_PIPE_MIN_DEG                 -2.0f
+#define BALL_TRAJECTORY_PIPE_MAX_DEG                  2.0f
+
 /* 小球位置从正侧穿过零点到负侧时，是否将电机输出整体取反。 */
 #define BALL_BALANCE_CROSSING_SIGN_ENABLE     0
 
