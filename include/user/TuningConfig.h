@@ -130,6 +130,16 @@
 /* 小球从正侧穿过零点到负侧时是否翻转输出。 */
 #define BALL_BALANCE_CROSSING_SIGN_ENABLE                0
 
+/* 底盘起步/停车惯性前馈。正值表示底盘加速时增加正向水管角度。 */
+/* 编码器底盘速度采样周期，必须与钢球控制任务周期一致。 */
+#define BALL_BALANCE_CHASSIS_SPEED_SAMPLE_MS             20U
+/* 底盘加速度一阶滤波系数，范围0~1；越大响应越快但噪声越大。 */
+#define BALL_BALANCE_CHASSIS_ACCELERATION_FILTER_ALPHA   0.25f
+/* 底盘加速度 -> 水管角度前馈增益，单位：度/(pps/s)。 */
+#define BALL_BALANCE_CHASSIS_ACCELERATION_KA_DEG_PER_PPS_S 0.005f
+/* 前馈方向；若起步时补偿方向相反，改为-1.0f。 */
+#define BALL_BALANCE_CHASSIS_ACCELERATION_OUTPUT_SIGN    1.0f
+
 /* 超声波避障阈值，单位 cm。当前 Ultrasonic 只负责测距，控制逻辑后面再接。 */
 #define ULTRASONIC_STOP_DISTANCE_CM            15.0f
 

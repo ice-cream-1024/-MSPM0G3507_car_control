@@ -26,6 +26,9 @@ int64_t rightReversePulseHistory[3] = {};
 float rightReversePulseAverageHistory[3] = {};
 uint8_t rightReversePulseHistorySize = 0;
 uint8_t rightReversePulseHistoryIndex = 0;
+int64_t chassisSpeedLastLeftTotal = 0;
+int64_t chassisSpeedLastRightTotal = 0;
+bool chassisSpeedReady = false;
 
 uint32_t lockIrq() {
     const uint32_t primask = __get_PRIMASK();
@@ -230,6 +233,34 @@ float Encoder::getRight(const uint32_t sampleMs, const bool filterReverse) {
                              rightSpeedFilterReady, rightPulseFiltered);
 }
 
+float Encoder::getChassisSpeed(const uint32_t sampleMs) {
+    if (sampleMs == 0U) {
+        return 0.0f;
+    }
+
+    const uint32_t primask = lockIrq();
+    const int64_t leftTotal = leftTotalPulseCount * LEFT_ENCODER_SIGN;
+    const int64_t rightTotal = rightTotalPulseCount * RIGHT_ENCODER_SIGN;
+    unlockIrq(primask);
+
+    if (!chassisSpeedReady) {
+        chassisSpeedLastLeftTotal = leftTotal;
+        chassisSpeedLastRightTotal = rightTotal;
+        chassisSpeedReady = true;
+        return 0.0f;
+    }
+
+    const int64_t leftDelta = leftTotal - chassisSpeedLastLeftTotal;
+    const int64_t rightDelta = rightTotal - chassisSpeedLastRightTotal;
+    chassisSpeedLastLeftTotal = leftTotal;
+    chassisSpeedLastRightTotal = rightTotal;
+
+    const float sampleSeconds = static_cast<float>(sampleMs) / 1000.0f;
+    const float averageDelta =
+        static_cast<float>(leftDelta + rightDelta) * 0.5f;
+    return averageDelta / sampleSeconds;
+}
+
 void Encoder::reset() {
     const uint32_t primask = lockIrq();
     leftPulseCount = 0;
@@ -240,6 +271,9 @@ void Encoder::reset() {
     rightPulseFiltered = 0.0f;
     rightReversePulseHistorySize = 0;
     rightReversePulseHistoryIndex = 0;
+    chassisSpeedLastLeftTotal = leftTotalPulseCount * LEFT_ENCODER_SIGN;
+    chassisSpeedLastRightTotal = rightTotalPulseCount * RIGHT_ENCODER_SIGN;
+    chassisSpeedReady = false;
     unlockIrq(primask);
 }
 
@@ -288,6 +322,7 @@ void Encoder::resetTotal() {
     const uint32_t primask = lockIrq();
     leftTotalPulseCount = 0;
     rightTotalPulseCount = 0;
+    chassisSpeedReady = false;
     unlockIrq(primask);
 }
 

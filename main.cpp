@@ -37,13 +37,13 @@
 #define ENABLE_ENCODER_BT_REPORT 0
 #define ENABLE_IMU_INIT          0
 #define ENABLE_H_TASK_MENU_TASK  1
-#define ENABLE_H_TRACK_CONTROL_TASK 0
+#define ENABLE_H_TRACK_CONTROL_TASK 1
 #define ENABLE_H_MEASURE_TASK    0
 #define ENABLE_H_BALL_TRACK_TASK 0
 #define ENABLE_VISION_TASK       1
 #define ENABLE_ZDT_STEPPER_TASK  1
 #define ENABLE_BEAM_MOTOR_TASK   1
-#define ENABLE_BEAM_AUTO_START_TEST 0
+#define ENABLE_BEAM_AUTO_START_TEST 1
 
 /************ FreeRtos ????? ************/
 
@@ -149,7 +149,7 @@ static void createApplicationTasks() {
 #endif
 
 #if ENABLE_BEAM_MOTOR_TASK
-    xTaskCreate(vBeamMotorTask, "BeamMotorTask", 384, nullptr, 3, nullptr);
+    xTaskCreate(vBeamMotorTask, "BeamMotorTask", 384, nullptr, 4, nullptr);
 #endif
 }
 
@@ -228,6 +228,8 @@ static void createApplicationTasks() {
 
     constexpr float kT2TrackSpeed = 800.0f;
     constexpr uint8_t kT2TrackPidId = 1U;
+    constexpr float kT4TrackSpeed = 300.0f;
+    constexpr uint8_t kT4TrackPidId = 2U;
 
     HTrackTask::init();
     uint8_t lastControlMode = 0U;
@@ -240,8 +242,10 @@ static void createApplicationTasks() {
                 hControlFinished = true;
             }
         } else if (mode == 4U) {
-            // 当前T4调试阶段只控制钢珠，不执行底盘循迹。
-            MotorControl::stop();
+            HTrackTask::trackWithBall(kT4TrackSpeed, kT4TrackPidId);
+            if (HTrackTask::isBallTrackFinished()) {
+                hControlFinished = true;
+            }
         }
 
         if (hControlMode != 0U) {
@@ -309,11 +313,8 @@ static void createApplicationTasks() {
     bool beamWasActive = false;
 
     while (true) {
-        /* T4运行时，循迹任务和钢珠控制任务并行工作。 */
-        const bool t4Running =
-            ENABLE_BEAM_AUTO_START_TEST != 0 ||
-            (HTaskMenu::isRunning() &&
-             HTaskMenu::selectedTask() == HTaskMenu::TaskId::AToBCenter);
+        /* 独立钢珠控制：上电后直接运行，不依赖OLED菜单或T4任务。 */
+        const bool t4Running = ENABLE_BEAM_AUTO_START_TEST != 0;
         if (t4Running) {
             /* KEY3：机械横梁水平时，将当前步进位置设为零点。 */
             const bool key3 = Key::isDown(KEY3);

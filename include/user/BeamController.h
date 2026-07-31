@@ -11,7 +11,7 @@
  *
  * 当前测试阶段只做：
  *   Vision位置 PID + 速度 PID -> 水管参考角 -> 二连杆逆运动学 -> 电机目标角
- * 不调用ZdtStepper，不向步进电机发送任何运动命令。
+ * inject() 会在 ZDT 就绪后把目标角度发送给步进电机。
  */
 class BeamController : public Base {
 public:
@@ -47,6 +47,15 @@ public:
 
     /* 最近一次计算是否处于快速回正阶段。 */
     static bool isReturnActive();
+
+    /* 底盘实际平均速度，单位：脉冲/秒 pps。 */
+    static float getChassisSpeedPps();
+
+    /* 底盘实际加速度，单位：pps/s。 */
+    static float getChassisAccelerationPps2();
+
+    /* 最近一次底盘加速度前馈输出，单位：水管角度。 */
+    static float getAccelerationFeedforwardDeg();
 };
 
 #endif // TISMARTCAR_BEAM_CONTROLLER_H

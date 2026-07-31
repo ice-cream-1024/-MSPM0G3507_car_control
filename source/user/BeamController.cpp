@@ -3,6 +3,7 @@
 #include "TuningConfig.h"
 #include "Vision.h"
 #include "ZdtStepper.h"
+#include "Encoder.h"
 
 #include <cmath>
 
@@ -32,6 +33,9 @@ float positionIntegral = 0.0f;
 bool calculationValid = false;
 bool brakeActive = false;
 bool returnActive = false;
+float chassisSpeedPps = 0.0f;
+float chassisAccelerationPps2 = 0.0f;
+float accelerationFeedforwardDeg = 0.0f;
 
 float inverseKinematics(const float pipeDeg)
 {
@@ -83,6 +87,27 @@ float clampValue(const float value, const float lower, const float upper)
     return value;
 }
 
+void updateChassisAcceleration()
+{
+    const float currentSpeedPps =
+        Encoder::getChassisSpeed(BALL_BALANCE_CHASSIS_SPEED_SAMPLE_MS);
+    const float controlPeriod = BALL_BALANCE_CONTROL_PERIOD_S > 0.0f
+                                    ? BALL_BALANCE_CONTROL_PERIOD_S
+                                    : 0.020f;
+
+    const float rawAccelerationPps2 =
+        (currentSpeedPps - chassisSpeedPps) / controlPeriod;
+    const float alpha = clampUnit(
+        BALL_BALANCE_CHASSIS_ACCELERATION_FILTER_ALPHA);
+    chassisAccelerationPps2 +=
+        (rawAccelerationPps2 - chassisAccelerationPps2) * alpha;
+    chassisSpeedPps = currentSpeedPps;
+    accelerationFeedforwardDeg =
+        BALL_BALANCE_CHASSIS_ACCELERATION_OUTPUT_SIGN *
+        BALL_BALANCE_CHASSIS_ACCELERATION_KA_DEG_PER_PPS_S *
+        chassisAccelerationPps2;
+}
+
 void updatePositionIntegral(const VisionBallState &ball)
 {
     if (BALL_BALANCE_POSITION_PID_KI_DEG_PER_CM <= 0.0f ||
@@ -126,6 +151,9 @@ void BeamController::init()
     positionIntegral = 0.0f;
     brakeActive = false;
     returnActive = false;
+    chassisSpeedPps = 0.0f;
+    chassisAccelerationPps2 = 0.0f;
+    accelerationFeedforwardDeg = 0.0f;
     calculationValid = false;
 }
 
@@ -136,6 +164,8 @@ bool BeamController::calculateOnly()
 
 bool BeamController::calculateOnly(const VisionBallState &ball)
 {
+    updateChassisAcceleration();
+
     if (!ball.detected) {
         calculationValid = false;
         return false;
@@ -245,7 +275,8 @@ bool BeamController::calculateOnly(const VisionBallState &ball)
     const float velocityOut =
         BALL_BALANCE_VELOCITY_PID_KP_DEG_PER_CM_S *
         velocityGainScale * velocityCmPerS;
-    float pipeTarget = positionOut + positionIntegralOut + velocityOut;
+    float pipeTarget = positionOut + positionIntegralOut + velocityOut +
+                       accelerationFeedforwardDeg;
 
     if (pipeTarget > kPipeMaxDeg) {
         pipeTarget = kPipeMaxDeg;
@@ -323,4 +354,19 @@ bool BeamController::isBrakeActive()
 bool BeamController::isReturnActive()
 {
     return returnActive;
+}
+
+float BeamController::getChassisSpeedPps()
+{
+    return chassisSpeedPps;
+}
+
+float BeamController::getChassisAccelerationPps2()
+{
+    return chassisAccelerationPps2;
+}
+
+float BeamController::getAccelerationFeedforwardDeg()
+{
+    return accelerationFeedforwardDeg;
 }
