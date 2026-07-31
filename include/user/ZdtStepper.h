@@ -25,8 +25,17 @@ struct ZdtStepperState {
     uint8_t lastTxFrame[8];
     uint8_t lastRxLength;
     uint8_t lastRxFrame[8];
+    uint8_t lastPositionTxLength;
+    uint8_t lastPositionTxFrame[12];
+    uint8_t lastPositionResponse;
     uint32_t frameErrorCount;
     uint32_t rxOverflowCount;
+};
+
+enum class ZdtStepperMotionMode : uint8_t {
+    Normal,
+    Brake,
+    Return
 };
 
 /*
@@ -54,6 +63,9 @@ public:
 
     // 设置横梁绝对目标角度，单位为度。只保存最新目标，不使用相对位置累加。
     static bool setAngle(float angleDeg);
+
+    // 切换运动速度模式。只记录请求，由ZDT任务在模式变化时发送一次F1配置。
+    static bool setMotionMode(ZdtStepperMotionMode mode);
 
     // 请求读取电机编码器实际角度。
     static bool requestActualAngle();

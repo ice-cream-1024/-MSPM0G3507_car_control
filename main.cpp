@@ -20,12 +20,15 @@
 #include <include/user/Ultrasonic.h>
 #include <include/user/HTaskMenu.h>
 #include <include/user/HTrackTask.h>
+#include <include/user/BeamController.h>
+#include <include/user/Vision.h>
+#include <include/user/ZdtStepper.h>
 
 /**************** ?????? ***************/
 
 #define ENABLE_LED_TASK          0
-#define ENABLE_BLUETOOTH_TASK    1
-#define ENABLE_DEBUG_TASK        1
+#define ENABLE_BLUETOOTH_TASK    0
+#define ENABLE_DEBUG_TASK        0
 #define ENABLE_KEY_TASK          0
 #define ENABLE_OLED_TASK         0
 #define ENABLE_ULTRASONIC_TASK   0
@@ -34,9 +37,13 @@
 #define ENABLE_ENCODER_BT_REPORT 0
 #define ENABLE_IMU_INIT          0
 #define ENABLE_H_TASK_MENU_TASK  1
-#define ENABLE_H_TRACK_CONTROL_TASK 1
+#define ENABLE_H_TRACK_CONTROL_TASK 0
 #define ENABLE_H_MEASURE_TASK    0
 #define ENABLE_H_BALL_TRACK_TASK 0
+#define ENABLE_VISION_TASK       1
+#define ENABLE_ZDT_STEPPER_TASK  1
+#define ENABLE_BEAM_MOTOR_TASK   1
+#define ENABLE_BEAM_AUTO_START_TEST 0
 
 /************ FreeRtos ????? ************/
 
@@ -53,6 +60,9 @@
 [[noreturn]] void vHT2TrackControlTask(void *pvParameters);
 [[noreturn]] void vHMeasureTask(void *pvParameters);
 [[noreturn]] void vHBallTrackTask(void *pvParameters);
+[[noreturn]] void vVisionTask(void *pvParameters);
+[[noreturn]] void vZdtStepperTask(void *pvParameters);
+[[noreturn]] void vBeamMotorTask(void *pvParameters);
 
 // 菜单任务只写选择和请求，统一控制任务独占HTrackTask状态和电机。
 static volatile uint8_t hControlMode = 0U;
@@ -68,6 +78,9 @@ static void initUserModules() {
 
     // MotorControl::init() ??????? PID?????????????
     MotorControl::init();
+    ZdtStepper::init();
+    Vision::init();
+    BeamController::init();
 
     // IMU ?????????? I2C ???????????
     // ?? IMU ??? ENABLE_IMU_INIT ?? 1?????????
@@ -125,6 +138,18 @@ static void createApplicationTasks() {
 
 #if ENABLE_H_BALL_TRACK_TASK
     xTaskCreate(vHBallTrackTask, "HBallTrackTask", 192, nullptr, 3, nullptr);
+#endif
+
+#if ENABLE_VISION_TASK
+    xTaskCreate(vVisionTask, "VisionTask", 256, nullptr, 2, nullptr);
+#endif
+
+#if ENABLE_ZDT_STEPPER_TASK
+    xTaskCreate(vZdtStepperTask, "ZdtStepperTask", 192, nullptr, 2, nullptr);
+#endif
+
+#if ENABLE_BEAM_MOTOR_TASK
+    xTaskCreate(vBeamMotorTask, "BeamMotorTask", 384, nullptr, 3, nullptr);
 #endif
 }
 
@@ -201,10 +226,8 @@ static void createApplicationTasks() {
 [[noreturn]] void vHT2TrackControlTask(void *pvParameters) {
     (void) pvParameters;
 
-    constexpr float kT2TrackSpeed = 900.0f;
+    constexpr float kT2TrackSpeed = 800.0f;
     constexpr uint8_t kT2TrackPidId = 1U;
-    constexpr float kT4TrackSpeed = 500.0f;
-    constexpr uint8_t kT4TrackPidId = 2U;
 
     HTrackTask::init();
     uint8_t lastControlMode = 0U;
@@ -217,10 +240,8 @@ static void createApplicationTasks() {
                 hControlFinished = true;
             }
         } else if (mode == 4U) {
-            HTrackTask::trackWithBall(kT4TrackSpeed, kT4TrackPidId);
-            if (HTrackTask::isBallTrackFinished()) {
-                hControlFinished = true;
-            }
+            // 当前T4调试阶段只控制钢珠，不执行底盘循迹。
+            MotorControl::stop();
         }
 
         if (hControlMode != 0U) {
@@ -260,6 +281,61 @@ static void createApplicationTasks() {
         // 问题4 A到B：速度500、带小球循迹PID2，KEY1开始，KEY2急停。
         HTrackTask::trackWithBall(kBallTrackSpeed, kBallTrackPidId);
         vTaskDelay(pdMS_TO_TICKS(10U));
+    }
+}
+
+[[noreturn]] void vVisionTask(void *pvParameters) {
+    (void) pvParameters;
+
+    while (true) {
+        Vision::inject();
+        vTaskDelay(pdMS_TO_TICKS(1));
+    }
+}
+
+[[noreturn]] void vZdtStepperTask(void *pvParameters) {
+    (void) pvParameters;
+
+    while (true) {
+        ZdtStepper::inject();
+        vTaskDelay(pdMS_TO_TICKS(1));
+    }
+}
+
+[[noreturn]] void vBeamMotorTask(void *pvParameters) {
+    (void) pvParameters;
+
+    bool previousKey3 = false;
+    bool beamWasActive = false;
+
+    while (true) {
+        /* T4运行时，循迹任务和钢珠控制任务并行工作。 */
+        const bool t4Running =
+            ENABLE_BEAM_AUTO_START_TEST != 0 ||
+            (HTaskMenu::isRunning() &&
+             HTaskMenu::selectedTask() == HTaskMenu::TaskId::AToBCenter);
+        if (t4Running) {
+            /* KEY3：机械横梁水平时，将当前步进位置设为零点。 */
+            const bool key3 = Key::isDown(KEY3);
+            if (key3 && !previousKey3) {
+                const ZdtStepperState stepper = ZdtStepper::getState();
+                if (stepper.online && stepper.enabled && stepper.configured) {
+                    BeamController::resetToHorizontal();
+                }
+            }
+            previousKey3 = key3;
+
+            BeamController::inject();
+            beamWasActive = true;
+        } else {
+            previousKey3 = false;
+            if (beamWasActive) {
+                ZdtStepper::stop();
+                beamWasActive = false;
+            }
+        }
+
+        vTaskDelay(pdMS_TO_TICKS(20));
     }
 }
 

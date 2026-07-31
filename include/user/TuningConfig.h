@@ -33,7 +33,7 @@
 #define TRACKER_PID_KD                         1.4
 
 /* H题1号循迹 PID：空车循迹。 */
-#define H_TRACK_PID_1_KP                       120.0
+#define H_TRACK_PID_1_KP                       140.0
 #define H_TRACK_PID_1_KI                       0.0
 #define H_TRACK_PID_1_KD                       3.0
 
@@ -75,14 +75,14 @@
 #define TRACKER_WEIGHT_8                      -7.0f
 
 /* T2 使用的循迹权重，来自刚刚调试的 T2 版本。 */
-#define H_TRACK_T2_WEIGHT_1                   20.0f
-#define H_TRACK_T2_WEIGHT_2                   10.0f
-#define H_TRACK_T2_WEIGHT_3                    2.0f
+#define H_TRACK_T2_WEIGHT_1                   30.0f
+#define H_TRACK_T2_WEIGHT_2                   20.0f
+#define H_TRACK_T2_WEIGHT_3                   10.0f
 #define H_TRACK_T2_WEIGHT_4                    1.0f
 #define H_TRACK_T2_WEIGHT_5                   -1.0f
-#define H_TRACK_T2_WEIGHT_6                   -2.0f
-#define H_TRACK_T2_WEIGHT_7                  -10.0f
-#define H_TRACK_T2_WEIGHT_8                  -20.0f
+#define H_TRACK_T2_WEIGHT_6                  -10.0f
+#define H_TRACK_T2_WEIGHT_7                  -20.0f
+#define H_TRACK_T2_WEIGHT_8                  -30.0f
 
 /* 指定角度转向 / 指定角度直行的 yaw 角度 PID。 */
 #define ANGLE_PID_KP                           30.0
@@ -103,6 +103,33 @@
 #define GYRO_RATE_PID_KI                       0.0
 #define GYRO_RATE_PID_KD                       0.0
 
+/* 平衡钢珠位置 PID：位置误差 -> 水管目标角度，单位：度。 */
+#define BALL_BALANCE_TARGET_X_MM                         -1.2f
+#define BALL_BALANCE_POSITION_PID_KP_DEG_PER_CM          0.3f
+#define BALL_BALANCE_POSITION_PID_KI_DEG_PER_CM          0.1f
+#define BALL_BALANCE_POSITION_PID_KD_DEG_PER_CM          0.0f
+
+/* 条件积分只在目标附近且小球速度较低时生效。 */
+#define BALL_BALANCE_INTEGRAL_ENABLE_ERROR_MM            30.0f
+#define BALL_BALANCE_INTEGRAL_ENABLE_SPEED_MM_PER_S      20.0f
+#define BALL_BALANCE_INTEGRAL_OUTPUT_LIMIT_DEG            2.0f
+#define BALL_BALANCE_CONTROL_PERIOD_S                    0.020f
+
+/* 平衡钢珠速度 PID：小球速度 -> 水管目标角度，单位：度。 */
+#define BALL_BALANCE_VELOCITY_PID_KP_DEG_PER_CM_S        1.0f
+#define BALL_BALANCE_VELOCITY_PID_KI_DEG_PER_CM_S        0.0f
+#define BALL_BALANCE_VELOCITY_PID_KD_DEG_PER_CM_S        0.0f
+
+/* 接近目标时的提前刹车参数。 */
+#define BALL_BALANCE_BRAKE_DECEL_MM_PER_S2               150.0f
+#define BALL_BALANCE_BRAKE_MARGIN_MM                    20.0f
+#define BALL_BALANCE_BRAKE_VELOCITY_GAIN_SCALE           9.0f
+#define BALL_BALANCE_BRAKE_TRANSITION_MM                25.0f
+#define BALL_BALANCE_RETURN_WINDOW_MM                    8.0f
+
+/* 小球从正侧穿过零点到负侧时是否翻转输出。 */
+#define BALL_BALANCE_CROSSING_SIGN_ENABLE                0
+
 /* 超声波避障阈值，单位 cm。当前 Ultrasonic 只负责测距，控制逻辑后面再接。 */
 #define ULTRASONIC_STOP_DISTANCE_CM            15.0f
 
@@ -112,10 +139,16 @@
 #define ZDT_STEPPER_FULL_STEPS                 200U
 #define ZDT_STEPPER_SPEED_RPM                  30U
 #define ZDT_STEPPER_ACCELERATION               100U
+/* 反拉阶段单独使用更高的速度和加速度。 */
+#define ZDT_STEPPER_BRAKE_SPEED_RPM            300U
+#define ZDT_STEPPER_BRAKE_ACCELERATION         150U
+/* 快速回正阶段使用的速度和加速度。 */
+#define ZDT_STEPPER_RETURN_SPEED_RPM           350U
+#define ZDT_STEPPER_RETURN_ACCELERATION        200U
 
 /* 横梁角度到电机角度的机械换算，只在一个地方处理方向和传动比。 */
 #define ZDT_BEAM_TRANSMISSION_RATIO            1.0f
-#define ZDT_BEAM_DIRECTION_SIGN                1.0f
+#define ZDT_BEAM_DIRECTION_SIGN                -1.0f
 #define ZDT_BEAM_ZERO_OFFSET_DEG               0.0f
 
 #ifdef __cplusplus
