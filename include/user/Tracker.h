@@ -40,8 +40,14 @@ public:
     // 计算循迹加权误差。没有任何传感器检测到黑线时，返回上一次有效误差。
     static float getError();
 
+    // 按任务选择循迹加权误差：trackPidId=1 使用 T2 权重，其他值使用 T4 权重。
+    static float getError(uint8_t trackPidId);
+
     // 用 TurnErrorPid 计算循迹差速 diff。当前不做 diff 限幅，直接返回 PID 原始输出。
     static float getDiff();
+
+    // 按任务选择循迹差速：trackPidId=1 使用 T2 权重，其他值使用 T4 权重。
+    static float getDiff(uint8_t trackPidId);
 
     // 清零循迹上一次有效误差，并复位 TurnErrorPid。
     static void reset();

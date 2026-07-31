@@ -64,7 +64,7 @@
 /* 正常减速过慢时保留的最低爬行速度，单位：pps。 */
 #define H_TRACK_BALL_MIN_CREEP_SPEED         30.0f
 
-/* 八路循迹从左到右的权重。当前硬件高电平表示黑线。 */
+/* T4 使用的八路循迹权重，保持原来的参数。 */
 #define TRACKER_WEIGHT_1                       7.0f
 #define TRACKER_WEIGHT_2                       5.0f
 #define TRACKER_WEIGHT_3                       3.0f
@@ -73,6 +73,16 @@
 #define TRACKER_WEIGHT_6                      -3.0f
 #define TRACKER_WEIGHT_7                      -5.0f
 #define TRACKER_WEIGHT_8                      -7.0f
+
+/* T2 使用的循迹权重，来自刚刚调试的 T2 版本。 */
+#define H_TRACK_T2_WEIGHT_1                   20.0f
+#define H_TRACK_T2_WEIGHT_2                   10.0f
+#define H_TRACK_T2_WEIGHT_3                    2.0f
+#define H_TRACK_T2_WEIGHT_4                    1.0f
+#define H_TRACK_T2_WEIGHT_5                   -1.0f
+#define H_TRACK_T2_WEIGHT_6                   -2.0f
+#define H_TRACK_T2_WEIGHT_7                  -10.0f
+#define H_TRACK_T2_WEIGHT_8                  -20.0f
 
 /* 指定角度转向 / 指定角度直行的 yaw 角度 PID。 */
 #define ANGLE_PID_KP                           30.0

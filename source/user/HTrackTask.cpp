@@ -162,13 +162,13 @@ void updateDistanceTargetsFromBluetooth() {
     lapTargetsReady = lapLeftDistance > 0 && lapRightDistance > 0;
 }
 
-void runLineTracking(const float baseSpeed) {
+void runLineTracking(const float baseSpeed, const uint8_t trackPidId) {
     if (baseSpeed == 0.0f) {
         MotorControl::stop();
         return;
     }
 
-    MotorControl::lineTrack(baseSpeed);
+    MotorControl::lineTrack(baseSpeed, trackPidId);
 }
 
 float rampSpeed(const float currentSpeed,
@@ -278,7 +278,7 @@ void measureField(const float baseSpeed,
         return;
     }
 
-    runLineTracking(baseSpeed);
+    runLineTracking(baseSpeed, trackPidId);
 }
 
 void singleCarTrack(const float baseSpeed, const uint8_t trackPidId) {
@@ -360,7 +360,8 @@ void singleCarTrack(const float baseSpeed, const uint8_t trackPidId) {
         return;
     }
 
-    runLineTracking(baseSpeed);
+    // 保留 main 分支原有的 T2 速度逻辑，只切换对应任务的循迹权重。
+    runLineTracking(baseSpeed, trackPidId);
 }
 
 bool isSingleCarFinished() {
@@ -472,7 +473,7 @@ void trackWithBall(const float baseSpeed, const uint8_t trackPidId) {
         ballCommandedSpeed = H_TRACK_BALL_MIN_CREEP_SPEED;
     }
 
-    runLineTracking(ballSpeedSign * ballCommandedSpeed);
+    runLineTracking(ballSpeedSign * ballCommandedSpeed, trackPidId);
 }
 
 } // namespace HTrackTask

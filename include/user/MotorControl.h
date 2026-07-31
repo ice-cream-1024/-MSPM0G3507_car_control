@@ -3,6 +3,7 @@
 
 #include "Base.h"
 #include "Pid.h"
+#include <stdint.h>
 
 /*
  * 小车运动控制模块。
@@ -30,6 +31,9 @@ public:
 
     // 循迹行驶。Tracker 先算出 diff，再形成左右轮目标速度：left=baseSpeed+diff，right=baseSpeed-diff。
     static void lineTrack(float baseSpeed);
+
+    // 按 H 题任务选择循迹权重：trackPidId=1 为 T2，trackPidId=2 为 T4。
+    static void lineTrack(float baseSpeed, uint8_t trackPidId);
 
     // 原地转到指定 yaw 角。targetAngle 单位：度。到达角度误差阈值后停车并返回 true。
     static bool turnToAngle(float targetAngle);

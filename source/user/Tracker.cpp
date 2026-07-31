@@ -3,9 +3,14 @@
 #include "../../include/user/TuningConfig.h"
 
 namespace {
-constexpr float TRACKER_WEIGHTS[TRACKER_SENSOR_COUNT] = {
+constexpr float TRACKER_T4_WEIGHTS[TRACKER_SENSOR_COUNT] = {
     TRACKER_WEIGHT_1, TRACKER_WEIGHT_2, TRACKER_WEIGHT_3, TRACKER_WEIGHT_4,
     TRACKER_WEIGHT_5, TRACKER_WEIGHT_6, TRACKER_WEIGHT_7, TRACKER_WEIGHT_8
+};
+
+constexpr float TRACKER_T2_WEIGHTS[TRACKER_SENSOR_COUNT] = {
+    H_TRACK_T2_WEIGHT_1, H_TRACK_T2_WEIGHT_2, H_TRACK_T2_WEIGHT_3, H_TRACK_T2_WEIGHT_4,
+    H_TRACK_T2_WEIGHT_5, H_TRACK_T2_WEIGHT_6, H_TRACK_T2_WEIGHT_7, H_TRACK_T2_WEIGHT_8
 };
 
 // 物理从左到右对应的 Track 通道。
@@ -15,7 +20,16 @@ constexpr uint8_t TRACKER_PHYSICAL_ORDER[TRACKER_SENSOR_COUNT] = {
     7, 6, 5, 4, 2, 3, 1, 0
 };
 
-float lastValidError = 0.0f;
+float lastValidErrorT2 = 0.0f;
+float lastValidErrorT4 = 0.0f;
+
+const float *weightsForTask(const uint8_t trackPidId) {
+    return trackPidId == 1U ? TRACKER_T2_WEIGHTS : TRACKER_T4_WEIGHTS;
+}
+
+float &lastErrorForTask(const uint8_t trackPidId) {
+    return trackPidId == 1U ? lastValidErrorT2 : lastValidErrorT4;
+}
 
 #if defined(Tracker_Track1_PIN) && (defined(Tracker_Track1_PORT) || defined(Tracker_PORT))
 bool readTrack1() {
@@ -171,13 +185,19 @@ uint8_t Tracker::isBlack(const uint8_t index) {
 }
 
 float Tracker::getError() {
+    return getError(2U);
+}
+
+float Tracker::getError(const uint8_t trackPidId) {
     const uint8_t raw = readRaw();
+    const float *weights = weightsForTask(trackPidId);
+    float &lastValidError = lastErrorForTask(trackPidId);
     float weightedSum = 0.0f;
     float activeCount = 0.0f;
 
     for (uint8_t i = 0; i < TRACKER_SENSOR_COUNT; ++i) {
         if ((raw & static_cast<uint8_t>(1U << i)) != 0U) {
-            weightedSum += TRACKER_WEIGHTS[i];
+            weightedSum += weights[i];
             activeCount += 1.0f;
         }
     }
@@ -191,7 +211,11 @@ float Tracker::getError() {
 }
 
 float Tracker::getDiff() {
-    const float error = getError();
+    return getDiff(2U);
+}
+
+float Tracker::getDiff(const uint8_t trackPidId) {
+    const float error = getError(trackPidId);
     PID_caculate(&TurnErrorPid, error, 0.0);
     const float diff = static_cast<float>(TurnErrorPid.output);
     Tuning::trackerError = error;
@@ -200,7 +224,8 @@ float Tracker::getDiff() {
 }
 
 void Tracker::reset() {
-    lastValidError = 0.0f;
+    lastValidErrorT2 = 0.0f;
+    lastValidErrorT4 = 0.0f;
     PID_Reset(&TurnErrorPid);
 }
 

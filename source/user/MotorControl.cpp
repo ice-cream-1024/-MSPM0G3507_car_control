@@ -109,12 +109,16 @@ void MotorControl::straightByEncoder(const float speed) {
 }
 
 void MotorControl::lineTrack(const float baseSpeed) {
+    lineTrack(baseSpeed, 2U);
+}
+
+void MotorControl::lineTrack(const float baseSpeed, const uint8_t trackPidId) {
     if (baseSpeed == 0.0f) {
         stop();
         return;
     }
 
-    const float diff = Tracker::getDiff();
+    const float diff = Tracker::getDiff(trackPidId);
     const float leftTargetSpeed = baseSpeed + diff;
     const float rightTargetSpeed = baseSpeed - diff;
 
