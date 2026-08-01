@@ -221,6 +221,8 @@ static void createApplicationTasks() {
             selectedMode = 5U;
         } else if (HTaskMenu::selectedTask() == HTaskMenu::TaskId::LapAnyPosition) {
             selectedMode = 6U;
+        } else if (HTaskMenu::selectedTask() == HTaskMenu::TaskId::ParameterTuning) {
+            selectedMode = 7U;
         }
 
         const bool taskRunning = HTaskMenu::isRunning() && selectedMode != 0U;

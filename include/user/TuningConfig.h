@@ -33,7 +33,7 @@
 #define TRACKER_PID_KD                         1.4
 
 /* H题1号循迹 PID：空车循迹。 */
-#define H_TRACK_PID_1_KP                       170.0
+#define H_TRACK_PID_1_KP                       175.0
 #define H_TRACK_PID_1_KI                       0.0
 #define H_TRACK_PID_1_KD                       2.0
 
@@ -43,7 +43,7 @@
 #define H_TRACK_PID_2_KD                       1.5
 
 /* H题3号循迹 PID：任务5/6 带球循迹，占位同 PID2，按实测改。 */
-#define H_TRACK_PID_3_KP                       116.0
+#define H_TRACK_PID_3_KP                       120.0
 #define H_TRACK_PID_3_KI                       0.0
 #define H_TRACK_PID_3_KD                       0.5
 
@@ -215,6 +215,12 @@
 
 #ifdef __cplusplus
 namespace Tuning {
+
+/* 菜单 7 实时调节的 4 个变量，初值取自宏定义。运行 T1/T2/T5/T6 时读这里。 */
+inline int64_t hTrackLeftDistanceTarget  = H_TRACK_LEFT_DISTANCE_TARGET;
+inline int64_t hTrackRightDistanceTarget = H_TRACK_RIGHT_DISTANCE_TARGET;
+inline float   hTrackPid1Kp              = H_TRACK_PID_1_KP;
+inline float   hTrackPid3Kp              = H_TRACK_PID_3_KP;
 
 /* 来自蓝牙包 [slider,1,数值]：PID3 的 KP（任务5/6）。 */
 inline float bluetoothSlider1 = H_TRACK_PID_3_KP;

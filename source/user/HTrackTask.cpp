@@ -175,7 +175,7 @@ bool applyTrackPid(const uint8_t trackPidId) {
     switch (trackPidId) {
         case 1U:
             PID_Set(&TurnErrorPid,
-                    H_TRACK_PID_1_KP,
+                    Tuning::hTrackPid1Kp,
                     H_TRACK_PID_1_KI,
                     H_TRACK_PID_1_KD);
             return true;
@@ -187,7 +187,7 @@ bool applyTrackPid(const uint8_t trackPidId) {
             return true;
         case 3U:
             PID_Set(&TurnErrorPid,
-                    H_TRACK_PID_3_KP,
+                    Tuning::hTrackPid3Kp,
                     H_TRACK_PID_3_KI,
                     H_TRACK_PID_3_KD);
             return true;
@@ -374,9 +374,10 @@ int64_t getRightDistanceFromStart() {
 
 void updateDistanceTargetsFromBluetooth() {
     // H题单车测试：滑块1/2分别作为左右目标脉冲的加减偏移量。
-    lapLeftDistance = H_TRACK_LEFT_DISTANCE_TARGET +
+    // 菜单 7 修改的是 Tuning::hTrackLeftDistanceTarget/RightDistanceTarget。
+    lapLeftDistance = Tuning::hTrackLeftDistanceTarget +
                       static_cast<int64_t>(Tuning::bluetoothSlider1);
-    lapRightDistance = H_TRACK_RIGHT_DISTANCE_TARGET +
+    lapRightDistance = Tuning::hTrackRightDistanceTarget +
                        static_cast<int64_t>(Tuning::bluetoothSlider2);
     lapTargetsReady = lapLeftDistance > 0 && lapRightDistance > 0;
 }

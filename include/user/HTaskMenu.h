@@ -21,7 +21,8 @@ enum class TaskId : uint8_t {
     BallPlusMinusFive = 3, // H 题第 3 项：摆球运行到 +5cm 和 -5cm
     AToBCenter = 4,        // H 题第 4 项：A 到 B，钢球保持在中心
     LapCenter = 5,         // H 题第 5 项：一圈中心保持
-    LapAnyPosition = 6     // H 题第 6 项：一圈任意位置保持
+    LapAnyPosition = 6,    // H 题第 6 项：一圈任意位置保持
+    ParameterTuning = 7    // 菜单 7：参数调节（L/R距离/KP1/KP3）
 };
 
 // 初始化菜单状态并刷新一次 OLED。OLED 必须已经由 Oled::init() 初始化。

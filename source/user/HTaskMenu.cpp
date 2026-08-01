@@ -3,6 +3,7 @@
 #include "HTaskMenuFont.h"
 #include "Key.h"
 #include "Oled.h"
+#include "TuningConfig.h"
 
 #include <FreeRTOS.h>
 #include <task.h>
@@ -13,15 +14,17 @@ namespace {
 constexpr TickType_t kKeyDebounceTicks = pdMS_TO_TICKS(30U);
 constexpr TickType_t kKey1LongPressTicks = pdMS_TO_TICKS(800U);
 constexpr TickType_t kDisplayPeriodTicks = pdMS_TO_TICKS(100U);
-constexpr uint8_t kTaskCount = 5U;
+constexpr uint8_t kTaskCount = 6U;
 constexpr uint8_t kOperationCount = 3U;
+constexpr uint8_t kParamCount = 4U;
 
 enum class Screen : uint8_t {
     TaskList,
     TaskOperation,
     TaskInfo,
     Running,
-    Finished
+    Finished,
+    ParameterTuning
 };
 
 const char *taskLabel(const HTaskMenu::TaskId task)
@@ -37,6 +40,8 @@ const char *taskLabel(const HTaskMenu::TaskId task)
             return "一圈中心";
         case HTaskMenu::TaskId::LapAnyPosition:
             return "一圈任意";
+        case HTaskMenu::TaskId::ParameterTuning:
+            return "Params";
         default:
             return "未知任务";
     }
@@ -80,6 +85,8 @@ const char *infoLine1(const HTaskMenu::TaskId task)
         case HTaskMenu::TaskId::LapCenter:
         case HTaskMenu::TaskId::LapAnyPosition:
             return "一圈<=30s";
+        case HTaskMenu::TaskId::ParameterTuning:
+            return "K3:+ K4:-";
         default:
             return "";
     }
@@ -98,6 +105,8 @@ const char *infoLine2(const HTaskMenu::TaskId task)
             return "中心<=1cm";
         case HTaskMenu::TaskId::LapAnyPosition:
             return "任意<=1cm";
+        case HTaskMenu::TaskId::ParameterTuning:
+            return "KP1/KP3/L/R";
         default:
             return "";
     }
@@ -106,6 +115,7 @@ const char *infoLine2(const HTaskMenu::TaskId task)
 Screen screen = Screen::TaskList;
 HTaskMenu::TaskId currentTask = HTaskMenu::TaskId::TrackLapAndStop;
 uint8_t operationIndex = 0U;
+uint8_t paramIndex = 0U;
 bool running = false;
 bool hasFinished = false;
 TickType_t taskStartTick = 0U;
@@ -113,6 +123,8 @@ uint32_t finalElapsedMs = 0U;
 
 bool key1WasDown = false;
 bool key2WasDown = false;
+bool key3WasDown = false;
+bool key4WasDown = false;
 TickType_t key1DownTick = 0U;
 bool key1LongHandled = false;
 
@@ -237,6 +249,71 @@ void drawFinished()
     Oled::show();
 }
 
+void adjustParam(const uint8_t index, const int8_t sign)
+{
+    switch (index) {
+        case 0U: {
+            int64_t v = Tuning::hTrackLeftDistanceTarget + static_cast<int64_t>(sign) * 10LL;
+            if (v < 0LL) { v = 0LL; }
+            Tuning::hTrackLeftDistanceTarget = v;
+            break;
+        }
+        case 1U: {
+            int64_t v = Tuning::hTrackRightDistanceTarget + static_cast<int64_t>(sign) * 10LL;
+            if (v < 0LL) { v = 0LL; }
+            Tuning::hTrackRightDistanceTarget = v;
+            break;
+        }
+        case 2U: {
+            float v = Tuning::hTrackPid1Kp + static_cast<float>(sign) * 1.0f;
+            if (v < 0.0f) { v = 0.0f; }
+            Tuning::hTrackPid1Kp = v;
+            break;
+        }
+        case 3U: {
+            float v = Tuning::hTrackPid3Kp + static_cast<float>(sign) * 1.0f;
+            if (v < 0.0f) { v = 0.0f; }
+            Tuning::hTrackPid3Kp = v;
+            break;
+        }
+        default:
+            break;
+    }
+}
+
+void drawParameterTuning()
+{
+    Oled::clear();
+    Oled::printAscii(0U, 0U, "T7 Params", &afont8x6);
+    Oled::printAscii(80U, 0U, "K3+ K4-", &afont8x6);
+
+    char row[24];
+
+    // Row 1: L 距离
+    Oled::printAscii(0U, 16U, paramIndex == 0U ? ">L" : " L", &afont8x6);
+    std::snprintf(row, sizeof(row), "%lld",
+                  static_cast<long long>(Tuning::hTrackLeftDistanceTarget));
+    Oled::printAscii(24U, 16U, row, &afont8x6);
+
+    // Row 2: R 距离
+    Oled::printAscii(0U, 28U, paramIndex == 1U ? ">R" : " R", &afont8x6);
+    std::snprintf(row, sizeof(row), "%lld",
+                  static_cast<long long>(Tuning::hTrackRightDistanceTarget));
+    Oled::printAscii(24U, 28U, row, &afont8x6);
+
+    // Row 3: KP1
+    Oled::printAscii(0U, 40U, paramIndex == 2U ? ">KP1" : " KP1", &afont8x6);
+    std::snprintf(row, sizeof(row), "%.1f", Tuning::hTrackPid1Kp);
+    Oled::printAscii(48U, 40U, row, &afont8x6);
+
+    // Row 4: KP3
+    Oled::printAscii(0U, 52U, paramIndex == 3U ? ">KP3" : " KP3", &afont8x6);
+    std::snprintf(row, sizeof(row), "%.1f", Tuning::hTrackPid3Kp);
+    Oled::printAscii(48U, 52U, row, &afont8x6);
+
+    Oled::show();
+}
+
 void renderIfNeeded(const TickType_t now)
 {
     if (running && (now - lastDisplayTick) >= kDisplayPeriodTicks) {
@@ -263,6 +340,9 @@ void renderIfNeeded(const TickType_t now)
         case Screen::Finished:
             drawFinished();
             break;
+        case Screen::ParameterTuning:
+            drawParameterTuning();
+            break;
         default:
             break;
     }
@@ -283,7 +363,8 @@ void handleKey1(const TickType_t now, const bool key1Down)
         key1LongHandled = true;
 
         if (screen == Screen::TaskOperation || screen == Screen::TaskInfo ||
-            screen == Screen::Running || screen == Screen::Finished) {
+            screen == Screen::Running || screen == Screen::Finished ||
+            screen == Screen::ParameterTuning) {
             screen = Screen::TaskList;
             running = false;
             hasFinished = false;
@@ -302,6 +383,9 @@ void handleKey1(const TickType_t now, const bool key1Down)
             operationIndex = static_cast<uint8_t>(
                 (operationIndex + 1U) % kOperationCount);
             displayDirty = true;
+        } else if (screen == Screen::ParameterTuning) {
+            paramIndex = static_cast<uint8_t>((paramIndex + 1U) % kParamCount);
+            displayDirty = true;
         }
     }
 
@@ -312,8 +396,13 @@ void handleKey2(const TickType_t now, const bool key2Down)
 {
     if (key2Down && !key2WasDown) {
         if (screen == Screen::TaskList) {
-            screen = Screen::TaskOperation;
-            operationIndex = 0U;
+            if (currentTask == HTaskMenu::TaskId::ParameterTuning) {
+                screen = Screen::ParameterTuning;
+                paramIndex = 0U;
+            } else {
+                screen = Screen::TaskOperation;
+                operationIndex = 0U;
+            }
             displayDirty = true;
         } else if (screen == Screen::TaskOperation) {
             if (operationIndex == 0U) {
@@ -339,10 +428,35 @@ void handleKey2(const TickType_t now, const bool key2Down)
         } else if (screen == Screen::Finished) {
             screen = Screen::TaskOperation;
             displayDirty = true;
+        } else if (screen == Screen::ParameterTuning) {
+            screen = Screen::TaskList;
+            displayDirty = true;
         }
     }
 
     key2WasDown = key2Down;
+}
+
+void handleKey3(const bool key3Down)
+{
+    if (key3Down && !key3WasDown) {
+        if (screen == Screen::ParameterTuning) {
+            adjustParam(paramIndex, +1);
+            displayDirty = true;
+        }
+    }
+    key3WasDown = key3Down;
+}
+
+void handleKey4(const bool key4Down)
+{
+    if (key4Down && !key4WasDown) {
+        if (screen == Screen::ParameterTuning) {
+            adjustParam(paramIndex, -1);
+            displayDirty = true;
+        }
+    }
+    key4WasDown = key4Down;
 }
 
 } // namespace
@@ -355,12 +469,15 @@ void init()
     screen = Screen::TaskList;
     currentTask = TaskId::TrackLapAndStop;
     operationIndex = 0U;
+    paramIndex = 0U;
     running = false;
     hasFinished = false;
     taskStartTick = xTaskGetTickCount();
     finalElapsedMs = 0U;
     key1WasDown = false;
     key2WasDown = false;
+    key3WasDown = false;
+    key4WasDown = false;
     key1DownTick = taskStartTick;
     key1LongHandled = false;
     displayDirty = true;
@@ -373,6 +490,8 @@ void process()
     const TickType_t now = xTaskGetTickCount();
     handleKey1(now, Key::isDown(KEY1));
     handleKey2(now, Key::isDown(KEY2));
+    handleKey3(Key::isDown(KEY3));
+    handleKey4(Key::isDown(KEY4));
     renderIfNeeded(now);
 }
 
