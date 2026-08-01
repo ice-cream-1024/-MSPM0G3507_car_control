@@ -27,7 +27,7 @@
 /**************** ?????? ***************/
 
 #define ENABLE_LED_TASK          0
-#define ENABLE_BLUETOOTH_TASK    1
+#define ENABLE_BLUETOOTH_TASK    0
 #define ENABLE_DEBUG_TASK        1
 #define ENABLE_KEY_TASK          0
 #define ENABLE_OLED_TASK         0
