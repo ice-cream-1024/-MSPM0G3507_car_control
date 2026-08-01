@@ -631,9 +631,10 @@ void singleCarTrack(const float baseSpeed, const uint8_t trackPidId) {
     const bool leftTargetReached = leftRatio >= 1.0;
     const bool rightTargetReached = rightRatio >= 1.0;
 
-    // 超过99%后优先用黑线停车标志（用户指定的 pattern），黑线优先于编码器 100%。
+    // 超过阈值后优先用黑线停车标志（用户指定的 pattern），黑线优先于编码器 100%。
+    // || 用 rightRatio（增长快），阈值>1 让接近终点才检查。
     const bool nearTarget =
-        leftRatio > H_TRACK_SINGLE_MARKER_MIN_PROGRESS &&
+        leftRatio > H_TRACK_SINGLE_MARKER_MIN_PROGRESS ||
         rightRatio > H_TRACK_SINGLE_MARKER_MIN_PROGRESS;
     if (nearTarget) {
         if (markerStopEvent()) {

@@ -33,7 +33,7 @@
 #define TRACKER_PID_KD                         1.4
 
 /* H题1号循迹 PID：空车循迹。 */
-#define H_TRACK_PID_1_KP                       160.0
+#define H_TRACK_PID_1_KP                       170.0
 #define H_TRACK_PID_1_KI                       0.0
 #define H_TRACK_PID_1_KD                       2.0
 
@@ -43,16 +43,16 @@
 #define H_TRACK_PID_2_KD                       1.5
 
 /* 问题2：单车循迹一圈目标，保留原来的左右轮目标脉冲。 */
-#define H_TRACK_LEFT_DISTANCE_TARGET           9710LL
+#define H_TRACK_LEFT_DISTANCE_TARGET           9700LL
 #define H_TRACK_RIGHT_DISTANCE_TARGET          6686LL
 
 /* T2 接近终点后的减速和自动找线参数。 */
 #define H_TRACK_SINGLE_CONTROL_PERIOD_MS       10U
 
-#define H_TRACK_SINGLE_STOP_RAMP_TIME_MS      5000U
-#define H_TRACK_SINGLE_MARKER_MIN_PROGRESS     0.99
+#define H_TRACK_SINGLE_STOP_RAMP_TIME_MS      6000U
+#define H_TRACK_SINGLE_MARKER_MIN_PROGRESS     1.26
 #define H_TRACK_SINGLE_MARKER_SETTLE_TIME_MS   300U
-#define H_TRACK_SINGLE_SEARCH_SPEED            100.0f
+#define H_TRACK_SINGLE_SEARCH_SPEED            80.0f
 #define H_TRACK_SINGLE_SEARCH_RANGE            400LL
 /* 回到识别黑线时的编码器位置，左右轮各自允许的误差。 */
 #define H_TRACK_SINGLE_RETURN_TOLERANCE        5LL
