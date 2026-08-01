@@ -178,13 +178,13 @@
 /* 底盘加速度一阶滤波系数，范围0~1；越大响应越快但噪声越大。 */
 #define BALL_BALANCE_CHASSIS_ACCELERATION_FILTER_ALPHA   0.25f
 /* 起步目标加速度前馈滤波系数，范围0~1；越大响应越快。 */
-#define BALL_BALANCE_START_ACCELERATION_FILTER_ALPHA     0.65f
+#define BALL_BALANCE_START_ACCELERATION_FILTER_ALPHA     0.80f
 /* 减速目标加速度前馈滤波系数，范围0~1；越大响应越快。 */
-#define BALL_BALANCE_BRAKE_ACCELERATION_FILTER_ALPHA     0.85f
+#define BALL_BALANCE_BRAKE_ACCELERATION_FILTER_ALPHA     0.90f
 /* 底盘加速度 -> 水管角度前馈增益，单位：度/(pps/s)。 */
-#define BALL_BALANCE_CHASSIS_ACCELERATION_KA_DEG_PER_PPS_S 0.0010f
+#define BALL_BALANCE_CHASSIS_ACCELERATION_KA_DEG_PER_PPS_S 0.0035f
 /* 底盘减速阶段专用前馈增益；刹车惯性较大时单独提高。 */
-#define BALL_BALANCE_CHASSIS_BRAKING_KA_DEG_PER_PPS_S      0.0030f
+#define BALL_BALANCE_CHASSIS_BRAKING_KA_DEG_PER_PPS_S      0.0060f
 /* 起步前馈随底盘实际速度增加而衰减的速度范围，单位：pps。 */
 #define BALL_BALANCE_CHASSIS_ACCELERATION_GAIN_FULL_SPEED_PPS 550.0f
 /* 起步前馈在衰减区间末端保留的最小比例。 */
