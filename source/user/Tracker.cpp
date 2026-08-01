@@ -13,6 +13,11 @@ constexpr float TRACKER_T2_WEIGHTS[TRACKER_SENSOR_COUNT] = {
     H_TRACK_T2_WEIGHT_5, H_TRACK_T2_WEIGHT_6, H_TRACK_T2_WEIGHT_7, H_TRACK_T2_WEIGHT_8
 };
 
+constexpr float TRACKER_T3_WEIGHTS[TRACKER_SENSOR_COUNT] = {
+    H_TRACK_T3_WEIGHT_1, H_TRACK_T3_WEIGHT_2, H_TRACK_T3_WEIGHT_3, H_TRACK_T3_WEIGHT_4,
+    H_TRACK_T3_WEIGHT_5, H_TRACK_T3_WEIGHT_6, H_TRACK_T3_WEIGHT_7, H_TRACK_T3_WEIGHT_8
+};
+
 // 物理从左到右对应的 Track 通道。
 // 你的实测结果是：实际第1颗显示在最右位，实际第8颗显示在最左位，并且第5、第6颗实测互换，所以这里用映射表修正。
 // 数字含义：0=Track1，1=Track2，...，7=Track8。
@@ -22,13 +27,18 @@ constexpr uint8_t TRACKER_PHYSICAL_ORDER[TRACKER_SENSOR_COUNT] = {
 
 float lastValidErrorT2 = 0.0f;
 float lastValidErrorT4 = 0.0f;
+float lastValidErrorT3 = 0.0f;
 
 const float *weightsForTask(const uint8_t trackPidId) {
-    return trackPidId == 1U ? TRACKER_T2_WEIGHTS : TRACKER_T4_WEIGHTS;
+    if (trackPidId == 1U) { return TRACKER_T2_WEIGHTS; }
+    if (trackPidId == 3U) { return TRACKER_T3_WEIGHTS; }
+    return TRACKER_T4_WEIGHTS;
 }
 
 float &lastErrorForTask(const uint8_t trackPidId) {
-    return trackPidId == 1U ? lastValidErrorT2 : lastValidErrorT4;
+    if (trackPidId == 1U) { return lastValidErrorT2; }
+    if (trackPidId == 3U) { return lastValidErrorT3; }
+    return lastValidErrorT4;
 }
 
 #if defined(Tracker_Track1_PIN) && (defined(Tracker_Track1_PORT) || defined(Tracker_PORT))
@@ -230,6 +240,7 @@ float Tracker::getDiff(const uint8_t trackPidId) {
 void Tracker::reset() {
     lastValidErrorT2 = 0.0f;
     lastValidErrorT4 = 0.0f;
+    lastValidErrorT3 = 0.0f;
     PID_Reset(&TurnErrorPid);
 }
 

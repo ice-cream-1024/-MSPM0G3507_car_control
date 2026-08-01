@@ -185,6 +185,12 @@ bool applyTrackPid(const uint8_t trackPidId) {
                     H_TRACK_PID_2_KI,
                     H_TRACK_PID_2_KD);
             return true;
+        case 3U:
+            PID_Set(&TurnErrorPid,
+                    Tuning::bluetoothSlider1,
+                    Tuning::bluetoothSlider2,
+                    Tuning::bluetoothSlider3);
+            return true;
         default:
             return false;
     }
@@ -456,6 +462,12 @@ int64_t getRemainingBallDistance() {
 } // namespace
 
 namespace HTrackTask {
+
+void setBallDistance(int64_t left, int64_t right) {
+    ballLeftDistance = left;
+    ballRightDistance = right;
+    ballTargetsReady = left > 0 && right > 0;
+}
 
 void init() {
     currentMode = RunMode::None;

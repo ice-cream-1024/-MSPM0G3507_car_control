@@ -34,6 +34,9 @@ bool isBallTrackFinished();
 // KEY2仍然是立即急停；trackPidId 为循迹PID编号，目前支持1和2。
 void trackWithBall(float baseSpeed, uint8_t trackPidId);
 
+// 设置带球循迹的左右目标距离（任务5/6 用不同距离）。在 trackWithBall 前调用。
+void setBallDistance(int64_t left, int64_t right);
+
 } // namespace HTrackTask
 
 #endif // H_TRACK_TASK_H

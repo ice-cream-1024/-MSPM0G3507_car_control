@@ -27,7 +27,7 @@
 /**************** ?????? ***************/
 
 #define ENABLE_LED_TASK          0
-#define ENABLE_BLUETOOTH_TASK    0
+#define ENABLE_BLUETOOTH_TASK    1
 #define ENABLE_DEBUG_TASK        1
 #define ENABLE_KEY_TASK          0
 #define ENABLE_OLED_TASK         0
@@ -217,6 +217,10 @@ static void createApplicationTasks() {
             selectedMode = 2U;
         } else if (HTaskMenu::selectedTask() == HTaskMenu::TaskId::AToBCenter) {
             selectedMode = 4U;
+        } else if (HTaskMenu::selectedTask() == HTaskMenu::TaskId::LapCenter) {
+            selectedMode = 5U;
+        } else if (HTaskMenu::selectedTask() == HTaskMenu::TaskId::LapAnyPosition) {
+            selectedMode = 6U;
         }
 
         const bool taskRunning = HTaskMenu::isRunning() && selectedMode != 0U;
@@ -246,6 +250,8 @@ static void createApplicationTasks() {
     constexpr uint8_t kT2TrackPidId = 1U;
     constexpr float kT4TrackSpeed = 300.0f;
     constexpr uint8_t kT4TrackPidId = 2U;
+    constexpr uint8_t kT5TrackPidId = 3U;
+    constexpr uint8_t kT6TrackPidId = 3U;
 
     HTrackTask::init();
     uint8_t lastControlMode = 0U;
@@ -258,7 +264,23 @@ static void createApplicationTasks() {
                 hControlFinished = true;
             }
         } else if (mode == 4U) {
+            HTrackTask::setBallDistance(H_TRACK_BALL_LEFT_DISTANCE_TARGET,
+                                        H_TRACK_BALL_RIGHT_DISTANCE_TARGET);
             HTrackTask::trackWithBall(kT4TrackSpeed, kT4TrackPidId);
+            if (HTrackTask::isBallTrackFinished()) {
+                hControlFinished = true;
+            }
+        } else if (mode == 5U) {
+            HTrackTask::setBallDistance(H_TRACK_BALL_LEFT_DISTANCE_TARGET_5,
+                                        H_TRACK_BALL_RIGHT_DISTANCE_TARGET_5);
+            HTrackTask::trackWithBall(kT4TrackSpeed, kT5TrackPidId);
+            if (HTrackTask::isBallTrackFinished()) {
+                hControlFinished = true;
+            }
+        } else if (mode == 6U) {
+            HTrackTask::setBallDistance(H_TRACK_BALL_LEFT_DISTANCE_TARGET_6,
+                                        H_TRACK_BALL_RIGHT_DISTANCE_TARGET_6);
+            HTrackTask::trackWithBall(kT4TrackSpeed, kT6TrackPidId);
             if (HTrackTask::isBallTrackFinished()) {
                 hControlFinished = true;
             }
@@ -362,77 +384,15 @@ static void createApplicationTasks() {
     while (true) {
         Bluetooth::sendPendingSliderAck();
 
-        char trackerRaw[TRACKER_SENSOR_COUNT + 1];
-        char trackPacket[32];
-        Tracker::getRawString(trackerRaw);
-        std::snprintf(trackPacket,
-                      sizeof(trackPacket),
-                      "[track,%s]\r\n",
-                      trackerRaw);
-        Bluetooth::send(trackPacket);
-
-        uint8_t markerRaw = 0U;
-        uint8_t markerPhase = 0U;
-        uint8_t markerReason = 0U;
-        bool markerEvent = false;
-        taskENTER_CRITICAL();
-        if (Tuning::hTrackMarkerEvent) {
-            markerRaw = Tuning::hTrackMarkerRaw;
-            markerPhase = Tuning::hTrackMarkerPhase;
-            markerReason = Tuning::hTrackMarkerReason;
-            Tuning::hTrackMarkerEvent = false;
-            markerEvent = true;
-        }
-        taskEXIT_CRITICAL();
-
-        if (markerEvent) {
-            char rawText[9];
-            char sensorText[TRACKER_SENSOR_COUNT + 1];
-            uint8_t sensorCount = 0U;
-            for (uint8_t index = 0U; index < TRACKER_SENSOR_COUNT; ++index) {
-                const bool black =
-                    (markerRaw & static_cast<uint8_t>(1U << index)) != 0U;
-                rawText[index] = black ? '1' : '0';
-                if (black) {
-                    sensorText[sensorCount++] =
-                        static_cast<char>('1' + index);
-                }
-            }
-            rawText[TRACKER_SENSOR_COUNT] = '\0';
-            sensorText[sensorCount] = '\0';
-
-            const char *phaseText = markerPhase == 0U
-                                        ? "FORWARD"
-                                        : markerPhase == 1U
-                                            ? "SEARCH"
-                                            : "RETURN";
-            const char *reasonText = markerReason == 1U
-                                         ? "ENCODER"
-                                         : markerReason == 2U
-                                             ? "NO_MARKER"
-                                             : "MARKER";
-            char markerText[128];
-            std::snprintf(markerText,
-                          sizeof(markerText),
-                          "T2_BLACK phase=%s reason=%s raw=%s sensors=%s\r\n",
-                          phaseText,
-                          reasonText,
-                          rawText,
-                          sensorText);
-            Bluetooth::send(markerText);
-        }
-
-        bool encoderStopEvent = false;
-        taskENTER_CRITICAL();
-        if (Tuning::hTrackEncoderStopEvent) {
-            Tuning::hTrackEncoderStopEvent = false;
-            encoderStopEvent = true;
-        }
-        taskEXIT_CRITICAL();
-
-        if (encoderStopEvent) {
-            Bluetooth::send("T2_STOP_REASON=ENCODER\r\n");
-        }
+        const float diff = Tracker::getDiff(3U);
+        const float kp = Tuning::bluetoothSlider1;
+        const float ki = Tuning::bluetoothSlider2;
+        const float kd = Tuning::bluetoothSlider3;
+        char pidBuf[96];
+        std::snprintf(pidBuf, sizeof(pidBuf),
+                      "PID3 diff=%.3f kp=%.3f ki=%.3f kd=%.3f\r\n",
+                      diff, kp, ki, kd);
+        Bluetooth::send(pidBuf);
 
         vTaskDelay(pdMS_TO_TICKS(100));
     }

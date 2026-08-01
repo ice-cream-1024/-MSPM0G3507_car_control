@@ -42,6 +42,11 @@
 #define H_TRACK_PID_2_KI                       0.0
 #define H_TRACK_PID_2_KD                       1.5
 
+/* H题3号循迹 PID：任务5/6 带球循迹，占位同 PID2，按实测改。 */
+#define H_TRACK_PID_3_KP                       30.0
+#define H_TRACK_PID_3_KI                       0.0
+#define H_TRACK_PID_3_KD                       1.5
+
 /* 问题2：单车循迹一圈目标，保留原来的左右轮目标脉冲。 */
 #define H_TRACK_LEFT_DISTANCE_TARGET           9700LL
 #define H_TRACK_RIGHT_DISTANCE_TARGET          6686LL
@@ -60,6 +65,13 @@
 /* 问题4：A到B带小球行驶的独立目标脉冲。 */
 #define H_TRACK_BALL_LEFT_DISTANCE_TARGET     2215LL
 #define H_TRACK_BALL_RIGHT_DISTANCE_TARGET    2215LL
+
+/* 任务5（一圈中心保持）带球循迹距离，占位值，按实测量改。 */
+#define H_TRACK_BALL_LEFT_DISTANCE_TARGET_5   9700LL
+#define H_TRACK_BALL_RIGHT_DISTANCE_TARGET_5  6686LL
+/* 任务6（一圈任意位置保持）带球循迹距离，占位值，按实测量改。 */
+#define H_TRACK_BALL_LEFT_DISTANCE_TARGET_6   9700LL
+#define H_TRACK_BALL_RIGHT_DISTANCE_TARGET_6  6686LL
 
 /* H题带小球循迹的速度斜坡参数。 */
 /* 从0加速到目标速度所需时间，单位：毫秒。 */
@@ -94,6 +106,16 @@
 #define H_TRACK_T2_WEIGHT_6                  -10.0f
 #define H_TRACK_T2_WEIGHT_7                  -20.0f
 #define H_TRACK_T2_WEIGHT_8                  -30.0f
+
+/* T3（任务5/6）使用的循迹权重，占位同 T4，按实测改。 */
+#define H_TRACK_T3_WEIGHT_1                    18.0f
+#define H_TRACK_T3_WEIGHT_2                    12.0f
+#define H_TRACK_T3_WEIGHT_3                    6.0f
+#define H_TRACK_T3_WEIGHT_4                    1.0f
+#define H_TRACK_T3_WEIGHT_5                   -1.0f
+#define H_TRACK_T3_WEIGHT_6                   -6.0f
+#define H_TRACK_T3_WEIGHT_7                   -12.0f
+#define H_TRACK_T3_WEIGHT_8                   -18.0f
 
 /* 指定角度转向 / 指定角度直行的 yaw 角度 PID。 */
 #define ANGLE_PID_KP                           30.0
@@ -194,14 +216,14 @@
 #ifdef __cplusplus
 namespace Tuning {
 
-/* 来自蓝牙包 [slider,1,数值]：当前H题测试为左轮目标脉冲偏移量。 */
-inline float bluetoothSlider1 = 0.0f;
+/* 来自蓝牙包 [slider,1,数值]：PID3 的 KP（任务5/6）。 */
+inline float bluetoothSlider1 = H_TRACK_PID_3_KP;
 
-/* 来自蓝牙包 [slider,2,数值]：当前H题测试为右轮目标脉冲偏移量。 */
-inline float bluetoothSlider2 = 0.0f;
+/* 来自蓝牙包 [slider,2,数值]：PID3 的 KI（任务5/6）。 */
+inline float bluetoothSlider2 = H_TRACK_PID_3_KI;
 
-/* 来自蓝牙包 [slider,3,数值]：相对角度直行 PID 的 Kd。 */
-inline float bluetoothSlider3 = STRAIGHT_ANGLE_PID_KD;
+/* 来自蓝牙包 [slider,3,数值]：PID3 的 KD（任务5/6）。 */
+inline float bluetoothSlider3 = H_TRACK_PID_3_KD;
 
 /* 来自蓝牙包 [slider,4,数值]：相对角度直行目标速度，单位：脉冲/秒 pps。 */
 inline float bluetoothSlider4 = 0.0f;
