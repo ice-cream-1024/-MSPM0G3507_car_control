@@ -33,9 +33,9 @@
 #define TRACKER_PID_KD                         1.4
 
 /* H题1号循迹 PID：空车循迹。 */
-#define H_TRACK_PID_1_KP                       140.0
+#define H_TRACK_PID_1_KP                       160.0
 #define H_TRACK_PID_1_KI                       0.0
-#define H_TRACK_PID_1_KD                       3.0
+#define H_TRACK_PID_1_KD                       2.0
 
 /* H题2号循迹 PID：带小球循迹。 */
 #define H_TRACK_PID_2_KP                       30.0
@@ -43,10 +43,19 @@
 #define H_TRACK_PID_2_KD                       1.5
 
 /* 问题2：单车循迹一圈目标，保留原来的左右轮目标脉冲。 */
-#define H_TRACK_LEFT_DISTANCE_TARGET           10222LL
-#define H_TRACK_RIGHT_DISTANCE_TARGET          7398LL
-/* 编码器目标异常未触发时，超过目标一定距离后才允许3456保护急停。 */
-#define H_TRACK_MARKER_PROTECTION_PROGRESS     1.10
+#define H_TRACK_LEFT_DISTANCE_TARGET           9710LL
+#define H_TRACK_RIGHT_DISTANCE_TARGET          6686LL
+
+/* T2 接近终点后的减速和自动找线参数。 */
+#define H_TRACK_SINGLE_CONTROL_PERIOD_MS       10U
+
+#define H_TRACK_SINGLE_STOP_RAMP_TIME_MS      5000U
+#define H_TRACK_SINGLE_MARKER_MIN_PROGRESS     0.99
+#define H_TRACK_SINGLE_MARKER_SETTLE_TIME_MS   300U
+#define H_TRACK_SINGLE_SEARCH_SPEED            100.0f
+#define H_TRACK_SINGLE_SEARCH_RANGE            400LL
+/* 回到识别黑线时的编码器位置，左右轮各自允许的误差。 */
+#define H_TRACK_SINGLE_RETURN_TOLERANCE        5LL
 
 /* 问题4：A到B带小球行驶的独立目标脉冲。 */
 #define H_TRACK_BALL_LEFT_DISTANCE_TARGET     2215LL
@@ -229,6 +238,16 @@ inline volatile bool hTrackStartRequest = false;
 
 /* 蓝牙 [key,2,up]：HTrackTask手动结束当前一圈测量的请求。 */
 inline volatile bool hTrackStopRequest = false;
+
+/* T2停车调试事件：由HTrackTask写入，由低优先级蓝牙调试任务发送后清除。 */
+inline volatile bool hTrackMarkerEvent = false;
+inline volatile uint8_t hTrackMarkerRaw = 0U;
+/* 0=前进识别，1=停车后搜索识别，2=回到记录位置时识别。 */
+inline volatile uint8_t hTrackMarkerPhase = 0U;
+/* 0=黑线触发，1=编码器触发，2=接近目标但未识别到黑线。 */
+inline volatile uint8_t hTrackMarkerReason = 0U;
+/* T2因左右编码器均达到目标而进入对齐流程时发送一次。 */
+inline volatile bool hTrackEncoderStopEvent = false;
 
 /* 速度闭环绘图缓存：[plot,左目标,左实际,右目标,右实际] 使用。 */
 inline float speedPlotLeftTarget = 0.0f;

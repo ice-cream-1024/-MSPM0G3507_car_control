@@ -30,6 +30,10 @@ public:
     // 读取八路循迹原始状态。bit0 为实际最左侧，bit7 为实际最右侧；1 表示黑线。
     static uint8_t readRaw();
 
+    // 读取停车识别使用的逻辑黑线状态（T2.2.0 停车逻辑依赖，保留取反）。
+    static uint8_t
+    readBlackRaw();
+
     // 把 readRaw() 结果转成 8 字符字符串。
     // 例：实际第1颗检测到黑线 -> "10000000"；实际第8颗检测到黑线 -> "00000001"。
     static void getRawString(char out[9]);

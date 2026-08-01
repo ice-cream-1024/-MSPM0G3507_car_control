@@ -168,6 +168,10 @@ uint8_t Tracker::readRaw() {
     return raw;
 }
 
+uint8_t Tracker::readBlackRaw() {
+    return readRaw();
+}
+
 void Tracker::getRawString(char out[9]) {
     const uint8_t raw = readRaw();
 

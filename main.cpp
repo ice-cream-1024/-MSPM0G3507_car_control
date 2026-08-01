@@ -27,7 +27,7 @@
 /**************** ?????? ***************/
 
 #define ENABLE_LED_TASK          0
-#define ENABLE_BLUETOOTH_TASK    0
+#define ENABLE_BLUETOOTH_TASK    1
 #define ENABLE_DEBUG_TASK        1
 #define ENABLE_KEY_TASK          0
 #define ENABLE_OLED_TASK         0
@@ -68,7 +68,7 @@
 static volatile uint8_t hControlMode = 0U;
 static volatile bool hControlFinished = false;
 
-static void sendTypeCPlot(const float *values, const uint8_t count)
+[[maybe_unused]] static void sendTypeCPlot(const float *values, const uint8_t count)
 {
     if (values == nullptr || count == 0U) {
         return;
@@ -242,7 +242,7 @@ static void createApplicationTasks() {
 [[noreturn]] void vHT2TrackControlTask(void *pvParameters) {
     (void) pvParameters;
 
-    constexpr float kT2TrackSpeed = 800.0f;
+    constexpr float kT2TrackSpeed = 700.0f;
     constexpr uint8_t kT2TrackPidId = 1U;
     constexpr float kT4TrackSpeed = 300.0f;
     constexpr uint8_t kT4TrackPidId = 2U;
@@ -362,29 +362,78 @@ static void createApplicationTasks() {
     while (true) {
         Bluetooth::sendPendingSliderAck();
 
-        const VisionBallState ball = Vision::getBallState();
-        const ZdtStepperState stepper = ZdtStepper::getState();
-        const float zdtStateCode =
-            (stepper.online ? 1.0f : 0.0f) +
-            (stepper.enabled ? 2.0f : 0.0f) +
-            (stepper.configured ? 4.0f : 0.0f);
-        const float balanceValues[12] = {
-            ball.ballXMm,
-            ball.velocityMmPerS,
-            BALL_BALANCE_TARGET_X_MM,
-            BeamController::getChassisSpeedPps(),
-            BeamController::getChassisAccelerationPps2(),
-            BeamController::getAccelerationFeedforwardDeg(),
-            BeamController::getPipeRefDeg(),
-            BeamController::getMotorCommandDeg(),
-            stepper.actualAngleDeg,
-            (stepper.online && stepper.enabled && stepper.configured)
-                ? 1.0f
-                : 0.0f,
-            zdtStateCode,
-            static_cast<float>(stepper.lastError),
-        };
-        sendTypeCPlot(balanceValues, 12U);
+        char trackerRaw[TRACKER_SENSOR_COUNT + 1];
+        char trackPacket[32];
+        Tracker::getRawString(trackerRaw);
+        std::snprintf(trackPacket,
+                      sizeof(trackPacket),
+                      "[track,%s]\r\n",
+                      trackerRaw);
+        Bluetooth::send(trackPacket);
+
+        uint8_t markerRaw = 0U;
+        uint8_t markerPhase = 0U;
+        uint8_t markerReason = 0U;
+        bool markerEvent = false;
+        taskENTER_CRITICAL();
+        if (Tuning::hTrackMarkerEvent) {
+            markerRaw = Tuning::hTrackMarkerRaw;
+            markerPhase = Tuning::hTrackMarkerPhase;
+            markerReason = Tuning::hTrackMarkerReason;
+            Tuning::hTrackMarkerEvent = false;
+            markerEvent = true;
+        }
+        taskEXIT_CRITICAL();
+
+        if (markerEvent) {
+            char rawText[9];
+            char sensorText[TRACKER_SENSOR_COUNT + 1];
+            uint8_t sensorCount = 0U;
+            for (uint8_t index = 0U; index < TRACKER_SENSOR_COUNT; ++index) {
+                const bool black =
+                    (markerRaw & static_cast<uint8_t>(1U << index)) != 0U;
+                rawText[index] = black ? '1' : '0';
+                if (black) {
+                    sensorText[sensorCount++] =
+                        static_cast<char>('1' + index);
+                }
+            }
+            rawText[TRACKER_SENSOR_COUNT] = '\0';
+            sensorText[sensorCount] = '\0';
+
+            const char *phaseText = markerPhase == 0U
+                                        ? "FORWARD"
+                                        : markerPhase == 1U
+                                            ? "SEARCH"
+                                            : "RETURN";
+            const char *reasonText = markerReason == 1U
+                                         ? "ENCODER"
+                                         : markerReason == 2U
+                                             ? "NO_MARKER"
+                                             : "MARKER";
+            char markerText[128];
+            std::snprintf(markerText,
+                          sizeof(markerText),
+                          "T2_BLACK phase=%s reason=%s raw=%s sensors=%s\r\n",
+                          phaseText,
+                          reasonText,
+                          rawText,
+                          sensorText);
+            Bluetooth::send(markerText);
+        }
+
+        bool encoderStopEvent = false;
+        taskENTER_CRITICAL();
+        if (Tuning::hTrackEncoderStopEvent) {
+            Tuning::hTrackEncoderStopEvent = false;
+            encoderStopEvent = true;
+        }
+        taskEXIT_CRITICAL();
+
+        if (encoderStopEvent) {
+            Bluetooth::send("T2_STOP_REASON=ENCODER\r\n");
+        }
+
         vTaskDelay(pdMS_TO_TICKS(100));
     }
 }

@@ -35,6 +35,9 @@ public:
     // 按 H 题任务选择循迹权重：trackPidId=1 为 T2，trackPidId=2 为 T4。
     static void lineTrack(float baseSpeed, uint8_t trackPidId);
 
+    // 带小球循迹：计算差速，但禁止左右轮目标速度反向。
+    static void lineTrackNoReverse(float baseSpeed, uint8_t trackPidId);
+
     // 原地转到指定 yaw 角。targetAngle 单位：度。到达角度误差阈值后停车并返回 true。
     static bool turnToAngle(float targetAngle);
 

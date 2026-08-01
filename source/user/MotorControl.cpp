@@ -126,6 +126,37 @@ void MotorControl::lineTrack(const float baseSpeed, const uint8_t trackPidId) {
     moveByTargetSpeed(leftTargetSpeed, rightTargetSpeed);
 }
 
+void MotorControl::lineTrackNoReverse(const float baseSpeed,
+                                       const uint8_t trackPidId) {
+    if (baseSpeed == 0.0f) {
+        stop();
+        return;
+    }
+
+    const float diff = Tracker::getDiff(trackPidId);
+    float leftTargetSpeed = baseSpeed + diff;
+    float rightTargetSpeed = baseSpeed - diff;
+
+    /* 起步/带球阶段不允许差速把其中一个轮子推成反向。 */
+    if (baseSpeed > 0.0f) {
+        if (leftTargetSpeed < 0.0f) {
+            leftTargetSpeed = 0.0f;
+        }
+        if (rightTargetSpeed < 0.0f) {
+            rightTargetSpeed = 0.0f;
+        }
+    } else {
+        if (leftTargetSpeed > 0.0f) {
+            leftTargetSpeed = 0.0f;
+        }
+        if (rightTargetSpeed > 0.0f) {
+            rightTargetSpeed = 0.0f;
+        }
+    }
+
+    moveByTargetSpeed(leftTargetSpeed, rightTargetSpeed);
+}
+
 bool MotorControl::turnToAngle(const float targetAngle) {
     const float error = Imu::getYawError(targetAngle);
 

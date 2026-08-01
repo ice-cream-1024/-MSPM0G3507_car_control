@@ -21,19 +21,28 @@ enum class RunState : uint8_t {
     Idle,
     WaitStart,
     Running,
+    Aligning,
     Stopped,
     Error,
 };
 
-// bit0为实际最左侧，因此3456对应bit2~bit5。
-constexpr uint8_t kMarker3456 = 0x3CU;
-constexpr uint8_t kMarkerConfirmCount = 3U;
+enum class AlignmentPhase : uint8_t {
+    None,
+    FirstDirection,
+    OppositeDirection,
+    ReturnToMarker,
+};
+
+enum class AlignmentTrigger : uint8_t {
+    Marker,
+    Encoder,
+    NoMarker,
+};
 
 RunMode currentMode = RunMode::None;
 RunState currentState = RunState::Idle;
 uint8_t requestedLapCount = 0U;
 uint8_t completedLapCount = 0U;
-uint8_t markerSampleCount = 0U;
 bool markerLatched = false;
 int64_t measuredLeftPulseSum = 0;
 int64_t measuredRightPulseSum = 0;
@@ -47,6 +56,17 @@ int64_t ballRightDistance = 0;
 bool ballTargetsReady = false;
 float ballCommandedSpeed = 0.0f;
 float ballSpeedSign = 1.0f;
+float singleCarCommandedSpeed = 0.0f;
+int8_t alignmentFirstDirection = 1;
+int8_t alignmentReturnDirection = 1;
+int64_t alignmentPhaseStartLeft = 0;
+int64_t alignmentPhaseStartRight = 0;
+int64_t alignmentMarkerLeft = 0;
+int64_t alignmentMarkerRight = 0;
+AlignmentPhase alignmentPhase = AlignmentPhase::None;
+AlignmentTrigger alignmentTrigger = AlignmentTrigger::Marker;
+uint32_t alignmentSettleCycles = 0U;
+bool alignmentWaitForMarkerClear = false;
 
 int64_t absInt64(const int64_t value) {
     return value < 0 ? -value : value;
@@ -65,29 +85,81 @@ float minFloat(const float left, const float right) {
 }
 
 void resetMarkerDetector() {
-    markerSampleCount = 0U;
     markerLatched = false;
 }
 
-bool marker3456Event() {
-    const bool markerPresent = Tracker::readRaw() == kMarker3456;
+bool isContiguousStopPattern(const uint8_t raw) {
+    // 连续的三路及以上黑线组合，例如123、3456、678。
+    // 不允许两个分离区域同时为黑，例如1238、15678。
+    for (uint8_t start = 0U; start < TRACKER_SENSOR_COUNT; ++start) {
+        uint8_t pattern = 0U;
+        for (uint8_t end = start; end < TRACKER_SENSOR_COUNT; ++end) {
+            pattern |= static_cast<uint8_t>(1U << end);
+            const uint8_t length = static_cast<uint8_t>(end - start + 1U);
+            if (length >= 3U && raw == pattern) {
+                return true;
+            }
+        }
+    }
+
+    return false;
+}
+
+bool isAllowedStopPattern(const uint8_t raw) {
+    // 前进过程排除567、345678和45678；回线过程仍使用完整的连续黑线识别逻辑。
+    if (raw == 0x70U || raw == 0xFCU || raw == 0xF8U) {
+        return false;
+    }
+
+    return isContiguousStopPattern(raw);
+}
+
+// 用户指定的停车 pattern（readRaw 值，bit0 在最左，与蓝牙 [track] 显示一致）。
+// 超过 99% 后识别到其中任意一种即触发停车。
+bool isStopPattern(const uint8_t raw) {
+    switch (raw) {
+        case 0xF8U: case 0xF0U: case 0xE0U: case 0xC0U: case 0x80U: case 0x00U:
+        case 0xF1U: case 0xE1U: case 0xC1U: case 0x81U: case 0x01U:
+        case 0xE3U: case 0xC3U: case 0x83U: case 0x03U:
+        case 0xC7U: case 0x87U: case 0x07U:
+        case 0x8FU: case 0x0FU:
+            return true;
+        default:
+            return false;
+    }
+}
+
+bool markerEvent(const bool includeReturnOnlyPatterns,
+                 const uint8_t markerPhase) {
+    const uint8_t raw = Tracker::readBlackRaw();
+    const bool markerPresent = isStopPattern(raw);
 
     if (!markerPresent) {
-        markerSampleCount = 0U;
         markerLatched = false;
         return false;
     }
 
-    if (markerSampleCount < kMarkerConfirmCount) {
-        ++markerSampleCount;
-    }
-
-    if (markerSampleCount >= kMarkerConfirmCount && !markerLatched) {
+    if (!markerLatched) {
         markerLatched = true;
+        Tuning::hTrackMarkerRaw = raw;
+        Tuning::hTrackMarkerPhase = markerPhase;
+        Tuning::hTrackMarkerReason =
+            alignmentTrigger == AlignmentTrigger::Encoder
+                ? 1U
+                : alignmentTrigger == AlignmentTrigger::NoMarker ? 2U : 0U;
+        Tuning::hTrackMarkerEvent = true;
         return true;
     }
 
     return false;
+}
+
+bool markerStopEvent() {
+    return markerEvent(false, 0U);
+}
+
+bool returnMarkerEvent(const uint8_t markerPhase) {
+    return markerEvent(true, markerPhase);
 }
 
 bool consumeRequest(volatile bool &request) {
@@ -138,11 +210,152 @@ void finishByEmergencyStop() {
 }
 
 void startFromMarker() {
+    Tracker::reset();
     // 保存启动瞬间的累计值，运行距离始终使用“当前值 - 启动值”。
     // 这样不要求系统上电时编码器累计值为零，也不会破坏全局累计计数。
     startLeftTotal = Encoder::getLeftTotal();
     startRightTotal = Encoder::getRightTotal();
+    if (currentMode == RunMode::SingleCar) {
+        singleCarCommandedSpeed = 0.0f;
+        alignmentPhase = AlignmentPhase::None;
+    }
     currentState = RunState::Running;
+}
+
+int8_t signOfSpeed(const float speed) {
+    return speed < 0.0f ? -1 : 1;
+}
+
+void startAlignment(const float baseSpeed,
+                    const bool markerTriggered,
+                    const int64_t markerLeft,
+                    const int64_t markerRight,
+                    const AlignmentTrigger trigger) {
+    Motor::emergencyStop();
+    currentState = RunState::Aligning;
+    alignmentPhase = AlignmentPhase::FirstDirection;
+    alignmentFirstDirection = signOfSpeed(baseSpeed);
+    alignmentPhaseStartLeft = Encoder::getLeftTotal();
+    alignmentPhaseStartRight = Encoder::getRightTotal();
+    alignmentMarkerLeft = markerLeft;
+    alignmentMarkerRight = markerRight;
+    alignmentTrigger = trigger;
+    alignmentSettleCycles =
+        (H_TRACK_SINGLE_MARKER_SETTLE_TIME_MS +
+         H_TRACK_SINGLE_CONTROL_PERIOD_MS - 1U) /
+        H_TRACK_SINGLE_CONTROL_PERIOD_MS;
+    alignmentWaitForMarkerClear = markerTriggered;
+    if (markerTriggered) {
+        // 已经识别到黑线：记录的编码器值就是最终要回到的位置。
+        alignmentPhase = AlignmentPhase::ReturnToMarker;
+        alignmentReturnDirection = -signOfSpeed(baseSpeed);
+    } else {
+        // 尚未识别到黑线：从反向开始搜索。
+        alignmentPhase = AlignmentPhase::FirstDirection;
+        alignmentFirstDirection = signOfSpeed(baseSpeed);
+    }
+    resetMarkerDetector();
+}
+
+int64_t alignmentTravelDistance() {
+    const int64_t leftDelta =
+        Encoder::getLeftTotal() - alignmentPhaseStartLeft;
+    const int64_t rightDelta =
+        Encoder::getRightTotal() - alignmentPhaseStartRight;
+    return maxInt64(absInt64(leftDelta), absInt64(rightDelta));
+}
+
+void finishAlignment() {
+    Motor::emergencyStop();
+    alignmentPhase = AlignmentPhase::None;
+    alignmentSettleCycles = 0U;
+    alignmentWaitForMarkerClear = false;
+    currentState = RunState::Stopped;
+}
+
+void processAlignment() {
+    if (alignmentSettleCycles > 0U) {
+        Motor::emergencyStop();
+        --alignmentSettleCycles;
+        return;
+    }
+
+    if (alignmentPhase == AlignmentPhase::ReturnToMarker) {
+        if (alignmentWaitForMarkerClear) {
+            // 先离开刚才触发停车的黑线，避免把同一条线重复当成回线目标。
+            if (isContiguousStopPattern(Tracker::readBlackRaw())) {
+                MotorControl::straightByEncoder(
+                    static_cast<float>(alignmentReturnDirection) *
+                    H_TRACK_SINGLE_SEARCH_SPEED);
+                return;
+            }
+
+            alignmentWaitForMarkerClear = false;
+            resetMarkerDetector();
+        }
+
+        // 最终停车条件只能是重新识别到允许的黑线组合。
+        if (returnMarkerEvent(2U)) {
+            finishAlignment();
+            return;
+        }
+
+        const int64_t leftError =
+            alignmentMarkerLeft - Encoder::getLeftTotal();
+        const int64_t rightError =
+            alignmentMarkerRight - Encoder::getRightTotal();
+
+        // 以误差较大的车轮决定共同直线修正方向，避免一侧已经回到
+        // 目标位置时，另一侧仍未回到记录的黑线位置。误差很小时
+        // 保持上一次方向继续寻找黑线，不能仅凭编码器值停车。
+        const int64_t correctionError =
+            absInt64(leftError) >= absInt64(rightError)
+                ? leftError
+                : rightError;
+        if (absInt64(correctionError) > H_TRACK_SINGLE_RETURN_TOLERANCE) {
+            alignmentReturnDirection = correctionError < 0 ? -1 : 1;
+        }
+        MotorControl::straightByEncoder(
+            static_cast<float>(alignmentReturnDirection) *
+            H_TRACK_SINGLE_SEARCH_SPEED);
+        return;
+    }
+
+    if (returnMarkerEvent(1U)) {
+        // 搜索阶段刚识别到黑线，记录这一刻的编码器位置，下一周期
+        // 进入ReturnToMarker，修正停车惯性带来的位置偏差。
+        alignmentMarkerLeft = Encoder::getLeftTotal();
+        alignmentMarkerRight = Encoder::getRightTotal();
+        alignmentReturnDirection = -alignmentFirstDirection;
+        alignmentPhase = AlignmentPhase::ReturnToMarker;
+        resetMarkerDetector();
+        Motor::emergencyStop();
+        return;
+    }
+
+    const int64_t searchLimit =
+        alignmentPhase == AlignmentPhase::FirstDirection
+            ? H_TRACK_SINGLE_SEARCH_RANGE
+            : 2LL * H_TRACK_SINGLE_SEARCH_RANGE;
+    if (alignmentTravelDistance() >= searchLimit) {
+        if (alignmentPhase == AlignmentPhase::FirstDirection) {
+            alignmentPhase = AlignmentPhase::OppositeDirection;
+            alignmentPhaseStartLeft = Encoder::getLeftTotal();
+            alignmentPhaseStartRight = Encoder::getRightTotal();
+            resetMarkerDetector();
+            return;
+        }
+
+        finishAlignment();
+        return;
+    }
+
+    const int8_t direction =
+        alignmentPhase == AlignmentPhase::FirstDirection
+            ? alignmentFirstDirection
+            : -alignmentFirstDirection;
+    MotorControl::straightByEncoder(
+        static_cast<float>(direction) * H_TRACK_SINGLE_SEARCH_SPEED);
 }
 
 int64_t getLeftDistanceFromStart() {
@@ -162,13 +375,62 @@ void updateDistanceTargetsFromBluetooth() {
     lapTargetsReady = lapLeftDistance > 0 && lapRightDistance > 0;
 }
 
-void runLineTracking(const float baseSpeed, const uint8_t trackPidId) {
+void runLineTracking(const float baseSpeed,
+                     const uint8_t trackPidId,
+                     const bool preventReverse) {
     if (baseSpeed == 0.0f) {
         MotorControl::stop();
         return;
     }
 
-    MotorControl::lineTrack(baseSpeed, trackPidId);
+    if (preventReverse) {
+        MotorControl::lineTrackNoReverse(baseSpeed, trackPidId);
+    } else {
+        MotorControl::lineTrack(baseSpeed, trackPidId);
+    }
+}
+
+float singleCarStopSeconds() {
+    return static_cast<float>(H_TRACK_SINGLE_STOP_RAMP_TIME_MS) / 1000.0f;
+}
+
+float singleCarSpeedForRemainingDistance(const float baseSpeed,
+                                         const int64_t remainingDistance) {
+    const float requestedSpeed = baseSpeed >= 0.0f ? baseSpeed : -baseSpeed;
+    if (requestedSpeed == 0.0f) {
+        return 0.0f;
+    }
+
+    // T2起步直接给目标速度，不采用T4的缓启动斜坡。
+    if (singleCarCommandedSpeed <= 0.0f) {
+        singleCarCommandedSpeed = requestedSpeed;
+        return singleCarCommandedSpeed;
+    }
+
+    const float stopSeconds = singleCarStopSeconds();
+    const float deceleration = requestedSpeed / stopSeconds;
+    const float periodSeconds =
+        static_cast<float>(H_TRACK_SINGLE_CONTROL_PERIOD_MS) / 1000.0f;
+    const float brakingDistance =
+        (singleCarCommandedSpeed * singleCarCommandedSpeed) /
+        (2.0f * deceleration);
+
+    if (static_cast<float>(remainingDistance) > brakingDistance) {
+        singleCarCommandedSpeed = requestedSpeed;
+        return singleCarCommandedSpeed;
+    }
+
+    const float distanceLimitedSpeed = std::sqrt(
+        2.0f * deceleration * static_cast<float>(remainingDistance));
+    const float speedStep = deceleration * periodSeconds;
+    const float nextSpeed = singleCarCommandedSpeed - speedStep;
+    singleCarCommandedSpeed = nextSpeed > distanceLimitedSpeed
+                                  ? nextSpeed
+                                  : distanceLimitedSpeed;
+    if (singleCarCommandedSpeed < 0.0f) {
+        singleCarCommandedSpeed = 0.0f;
+    }
+    return singleCarCommandedSpeed;
 }
 
 float rampSpeed(const float currentSpeed,
@@ -211,10 +473,26 @@ void init() {
     startRightTotal = 0;
     ballCommandedSpeed = 0.0f;
     ballSpeedSign = 1.0f;
+    singleCarCommandedSpeed = 0.0f;
+    alignmentFirstDirection = 1;
+    alignmentReturnDirection = 1;
+    alignmentPhaseStartLeft = 0;
+    alignmentPhaseStartRight = 0;
+    alignmentMarkerLeft = 0;
+    alignmentMarkerRight = 0;
+    alignmentPhase = AlignmentPhase::None;
+    alignmentTrigger = AlignmentTrigger::Marker;
+    alignmentSettleCycles = 0U;
+    alignmentWaitForMarkerClear = false;
     lapTargetsReady = lapLeftDistance > 0 && lapRightDistance > 0;
     ballTargetsReady = ballLeftDistance > 0 && ballRightDistance > 0;
     Tuning::hTrackStartRequest = false;
     Tuning::hTrackStopRequest = false;
+    Tuning::hTrackMarkerEvent = false;
+    Tuning::hTrackMarkerRaw = 0U;
+    Tuning::hTrackMarkerPhase = 0U;
+    Tuning::hTrackMarkerReason = 0U;
+    Tuning::hTrackEncoderStopEvent = false;
     // 当前H题测试把滑块1/2用作左右目标偏移，初始偏移为0。
     Tuning::bluetoothSlider1 = 0.0f;
     Tuning::bluetoothSlider2 = 0.0f;
@@ -278,7 +556,7 @@ void measureField(const float baseSpeed,
         return;
     }
 
-    runLineTracking(baseSpeed, trackPidId);
+    runLineTracking(baseSpeed, trackPidId, false);
 }
 
 void singleCarTrack(const float baseSpeed, const uint8_t trackPidId) {
@@ -311,6 +589,11 @@ void singleCarTrack(const float baseSpeed, const uint8_t trackPidId) {
         } else {
             Motor::emergencyStop();
         }
+        return;
+    }
+
+    if (currentState == RunState::Aligning) {
+        processAlignment();
         return;
     }
 
@@ -348,20 +631,44 @@ void singleCarTrack(const float baseSpeed, const uint8_t trackPidId) {
     const bool leftTargetReached = leftRatio >= 1.0;
     const bool rightTargetReached = rightRatio >= 1.0;
 
+    // 超过99%后优先用黑线停车标志（用户指定的 pattern），黑线优先于编码器 100%。
+    const bool nearTarget =
+        leftRatio > H_TRACK_SINGLE_MARKER_MIN_PROGRESS &&
+        rightRatio > H_TRACK_SINGLE_MARKER_MIN_PROGRESS;
+    if (nearTarget) {
+        if (markerStopEvent()) {
+            startAlignment(baseSpeed,
+                           true,
+                           Encoder::getLeftTotal(),
+                           Encoder::getRightTotal(),
+                           AlignmentTrigger::Marker);
+            return;
+        }
+    }
+
     // 正常停车以左右轮各自达到目标为准，避免一侧提前时平均值误判。
     if (leftTargetReached && rightTargetReached) {
-        finishByEmergencyStop();
+        Tuning::hTrackEncoderStopEvent = true;
+        startAlignment(-baseSpeed,
+                       false,
+                       Encoder::getLeftTotal(),
+                       Encoder::getRightTotal(),
+                       AlignmentTrigger::Encoder);
         return;
     }
 
-    // 3456只作为编码器失效或目标配置异常时的保护，不能在目标前提前停车。
-    if (progress >= H_TRACK_MARKER_PROTECTION_PROGRESS && marker3456Event()) {
-        finishByEmergencyStop();
-        return;
-    }
-
-    // 保留 main 分支原有的 T2 速度逻辑，只切换对应任务的循迹权重。
-    runLineTracking(baseSpeed, trackPidId);
+    const int64_t leftRemaining = maxInt64(
+        0,
+        lapLeftDistance - absInt64(getLeftDistanceFromStart()));
+    const int64_t rightRemaining = maxInt64(
+        0,
+        lapRightDistance - absInt64(getRightDistanceFromStart()));
+    const int64_t remainingDistance = maxInt64(leftRemaining, rightRemaining);
+    const float commandedSpeed =
+        singleCarSpeedForRemainingDistance(baseSpeed, remainingDistance);
+    runLineTracking(baseSpeed >= 0.0f ? commandedSpeed : -commandedSpeed,
+                    trackPidId,
+                    false);
 }
 
 bool isSingleCarFinished() {
@@ -490,7 +797,7 @@ void trackWithBall(const float baseSpeed, const uint8_t trackPidId) {
         ballCommandedSpeed = H_TRACK_BALL_MIN_CREEP_SPEED;
     }
 
-    runLineTracking(ballSpeedSign * ballCommandedSpeed, trackPidId);
+    runLineTracking(ballSpeedSign * ballCommandedSpeed, trackPidId, false);
 }
 
 } // namespace HTrackTask
