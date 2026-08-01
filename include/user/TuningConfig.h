@@ -43,9 +43,9 @@
 #define H_TRACK_PID_2_KD                       1.5
 
 /* H题3号循迹 PID：任务5/6 带球循迹，占位同 PID2，按实测改。 */
-#define H_TRACK_PID_3_KP                       30.0
+#define H_TRACK_PID_3_KP                       106.0
 #define H_TRACK_PID_3_KI                       0.0
-#define H_TRACK_PID_3_KD                       1.5
+#define H_TRACK_PID_3_KD                       0.5
 
 /* 问题2：单车循迹一圈目标，保留原来的左右轮目标脉冲。 */
 #define H_TRACK_LEFT_DISTANCE_TARGET           9700LL
@@ -67,11 +67,11 @@
 #define H_TRACK_BALL_RIGHT_DISTANCE_TARGET    2215LL
 
 /* 任务5（一圈中心保持）带球循迹距离，占位值，按实测量改。 */
-#define H_TRACK_BALL_LEFT_DISTANCE_TARGET_5   9700LL
-#define H_TRACK_BALL_RIGHT_DISTANCE_TARGET_5  6686LL
+#define H_TRACK_BALL_LEFT_DISTANCE_TARGET_5   12700LL
+#define H_TRACK_BALL_RIGHT_DISTANCE_TARGET_5  9686LL
 /* 任务6（一圈任意位置保持）带球循迹距离，占位值，按实测量改。 */
-#define H_TRACK_BALL_LEFT_DISTANCE_TARGET_6   9700LL
-#define H_TRACK_BALL_RIGHT_DISTANCE_TARGET_6  6686LL
+#define H_TRACK_BALL_LEFT_DISTANCE_TARGET_6   12700LL
+#define H_TRACK_BALL_RIGHT_DISTANCE_TARGET_6  9686LL
 
 /* H题带小球循迹的速度斜坡参数。 */
 /* 从0加速到目标速度所需时间，单位：毫秒。 */

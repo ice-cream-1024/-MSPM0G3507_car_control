@@ -187,9 +187,9 @@ bool applyTrackPid(const uint8_t trackPidId) {
             return true;
         case 3U:
             PID_Set(&TurnErrorPid,
-                    Tuning::bluetoothSlider1,
-                    Tuning::bluetoothSlider2,
-                    Tuning::bluetoothSlider3);
+                    H_TRACK_PID_3_KP,
+                    H_TRACK_PID_3_KI,
+                    H_TRACK_PID_3_KD);
             return true;
         default:
             return false;
