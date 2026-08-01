@@ -436,13 +436,6 @@ void trackWithBall(const float baseSpeed, const uint8_t trackPidId) {
     consumeRequest(Tuning::hTrackStartRequest);
 
     const int64_t remainingDistance = getRemainingBallDistance();
-    if (remainingDistance <= H_TRACK_BALL_STOP_TOLERANCE) {
-        ballCommandedSpeed = 0.0f;
-        MotorControl::stop();
-        currentState = RunState::Stopped;
-        return;
-    }
-
     const float requestedSpeed = baseSpeed < 0.0f ? -baseSpeed : baseSpeed;
     const float startRampSeconds =
         static_cast<float>(H_TRACK_BALL_START_RAMP_TIME_MS) / 1000.0f;
@@ -453,14 +446,29 @@ void trackWithBall(const float baseSpeed, const uint8_t trackPidId) {
     const float acceleration = requestedSpeed / startRampSeconds;
     const float deceleration = requestedSpeed / stopRampSeconds;
 
+    // 使用实际底盘速度计算刹车距离，避免速度环滞后导致减速启动过晚。
+    // 目标速度低于实际速度时，按实际速度估算剩余惯性距离。
+    const float measuredSpeed = fabsf(
+        Encoder::getChassisSpeed(H_TRACK_BALL_CONTROL_PERIOD_MS));
+    const float brakingSpeed = maxFloat(ballCommandedSpeed, measuredSpeed);
+    const float brakingDistanceScale =
+        H_TRACK_BALL_BRAKING_DISTANCE_SCALE > 1.0f
+            ? H_TRACK_BALL_BRAKING_DISTANCE_SCALE
+            : 1.0f;
     // 线性减速的理论距离：v² / (2a)。只在剩余距离不足时限制目标速度。
     const float brakingDistance =
-        (ballCommandedSpeed * ballCommandedSpeed) /
+        brakingDistanceScale *
+        (brakingSpeed * brakingSpeed) /
         (2.0f * deceleration);
-    float rampTargetSpeed = requestedSpeed;
-    if (static_cast<float>(remainingDistance) <= brakingDistance) {
+    const bool insideStopTolerance =
+        remainingDistance <= H_TRACK_BALL_STOP_TOLERANCE;
+    float rampTargetSpeed = insideStopTolerance ? 0.0f : requestedSpeed;
+    if (!insideStopTolerance &&
+        static_cast<float>(remainingDistance) <= brakingDistance) {
         rampTargetSpeed = std::sqrt(
-            2.0f * deceleration * static_cast<float>(remainingDistance));
+            2.0f * deceleration *
+            static_cast<float>(remainingDistance) /
+            brakingDistanceScale);
     }
 
     ballCommandedSpeed = rampSpeed(
@@ -469,7 +477,16 @@ void trackWithBall(const float baseSpeed, const uint8_t trackPidId) {
         acceleration * periodSeconds,
         deceleration * periodSeconds);
 
-    if (ballCommandedSpeed < H_TRACK_BALL_MIN_CREEP_SPEED) {
+    if (insideStopTolerance &&
+        ballCommandedSpeed <= H_TRACK_BALL_MIN_CREEP_SPEED) {
+        ballCommandedSpeed = 0.0f;
+        MotorControl::stop();
+        currentState = RunState::Stopped;
+        return;
+    }
+
+    if (!insideStopTolerance &&
+        ballCommandedSpeed < H_TRACK_BALL_MIN_CREEP_SPEED) {
         ballCommandedSpeed = H_TRACK_BALL_MIN_CREEP_SPEED;
     }
 

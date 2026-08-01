@@ -35,6 +35,11 @@ bool brakeActive = false;
 bool returnActive = false;
 float chassisSpeedPps = 0.0f;
 float chassisAccelerationPps2 = 0.0f;
+float chassisTargetSpeedPps = 0.0f;
+float chassisPreviousTargetSpeedPps = 0.0f;
+float chassisTargetAccelerationPps2 = 0.0f;
+float chassisTargetAccelerationFilteredPps2 = 0.0f;
+bool chassisTargetSpeedReady = false;
 float accelerationFeedforwardDeg = 0.0f;
 
 float inverseKinematics(const float pipeDeg)
@@ -102,10 +107,61 @@ void updateChassisAcceleration()
     chassisAccelerationPps2 +=
         (rawAccelerationPps2 - chassisAccelerationPps2) * alpha;
     chassisSpeedPps = currentSpeedPps;
+    if (!chassisTargetSpeedReady) {
+        chassisPreviousTargetSpeedPps = chassisTargetSpeedPps;
+        chassisTargetAccelerationPps2 = 0.0f;
+        chassisTargetAccelerationFilteredPps2 = 0.0f;
+        chassisTargetSpeedReady = true;
+    } else {
+        chassisTargetAccelerationPps2 =
+            (chassisTargetSpeedPps - chassisPreviousTargetSpeedPps) /
+            controlPeriod;
+        chassisPreviousTargetSpeedPps = chassisTargetSpeedPps;
+
+        const float targetAccelerationAlpha = clampUnit(
+            chassisTargetAccelerationPps2 >= 0.0f
+                ? BALL_BALANCE_START_ACCELERATION_FILTER_ALPHA
+                : BALL_BALANCE_BRAKE_ACCELERATION_FILTER_ALPHA);
+        // 进入减速时立即采用当前负目标加速度，避免刹车第一拍从零补偿开始。
+        if (chassisTargetAccelerationPps2 < 0.0f &&
+            chassisTargetAccelerationFilteredPps2 >= 0.0f) {
+            chassisTargetAccelerationFilteredPps2 =
+                chassisTargetAccelerationPps2;
+        } else if (chassisTargetAccelerationPps2 > 0.0f &&
+                   chassisTargetAccelerationFilteredPps2 < 0.0f) {
+            // 重新起步时清除减速方向残留，再按起步滤波系数进入正向补偿。
+            chassisTargetAccelerationFilteredPps2 = 0.0f;
+        }
+        chassisTargetAccelerationFilteredPps2 +=
+            (chassisTargetAccelerationPps2 -
+             chassisTargetAccelerationFilteredPps2) *
+            targetAccelerationAlpha;
+    }
+
+    const float feedforwardAcceleration =
+        chassisTargetAccelerationFilteredPps2;
+    float accelerationGain =
+        feedforwardAcceleration >= 0.0f
+            ? BALL_BALANCE_CHASSIS_ACCELERATION_KA_DEG_PER_PPS_S
+            : BALL_BALANCE_CHASSIS_BRAKING_KA_DEG_PER_PPS_S;
+
+    if (feedforwardAcceleration >= 0.0f) {
+        const float fullSpeed =
+            BALL_BALANCE_CHASSIS_ACCELERATION_GAIN_FULL_SPEED_PPS > 0.0f
+                ? BALL_BALANCE_CHASSIS_ACCELERATION_GAIN_FULL_SPEED_PPS
+                : 1.0f;
+        const float minScale = clampUnit(
+            BALL_BALANCE_CHASSIS_ACCELERATION_GAIN_MIN_SCALE);
+        // 起步衰减使用速度环目标速度，避免编码器测速抖动导致补偿忽大忽小。
+        const float speedRatio = clampUnit(
+            fabsf(chassisTargetSpeedPps) / fullSpeed);
+        const float speedScale = 1.0f -
+            (1.0f - minScale) * speedRatio;
+        accelerationGain *= speedScale;
+    }
     accelerationFeedforwardDeg =
         BALL_BALANCE_CHASSIS_ACCELERATION_OUTPUT_SIGN *
-        BALL_BALANCE_CHASSIS_ACCELERATION_KA_DEG_PER_PPS_S *
-        chassisAccelerationPps2;
+        accelerationGain * feedforwardAcceleration;
 }
 
 void updatePositionIntegral(const VisionBallState &ball)
@@ -123,8 +179,11 @@ void updatePositionIntegral(const VisionBallState &ball)
     const bool insideVelocityWindow =
         fabsf(ball.velocityMmPerS) <=
         BALL_BALANCE_INTEGRAL_ENABLE_SPEED_MM_PER_S;
+    const bool chassisStopped =
+        fabsf(chassisSpeedPps) <=
+        BALL_BALANCE_INTEGRAL_ENABLE_CHASSIS_SPEED_PPS;
 
-    if (!insidePositionWindow || !insideVelocityWindow) {
+    if (!insidePositionWindow || !insideVelocityWindow || !chassisStopped) {
         positionIntegral = 0.0f;
         return;
     }
@@ -153,6 +212,11 @@ void BeamController::init()
     returnActive = false;
     chassisSpeedPps = 0.0f;
     chassisAccelerationPps2 = 0.0f;
+    chassisTargetSpeedPps = 0.0f;
+    chassisPreviousTargetSpeedPps = 0.0f;
+    chassisTargetAccelerationPps2 = 0.0f;
+    chassisTargetAccelerationFilteredPps2 = 0.0f;
+    chassisTargetSpeedReady = false;
     accelerationFeedforwardDeg = 0.0f;
     calculationValid = false;
 }
@@ -205,16 +269,15 @@ bool BeamController::calculateOnly(const VisionBallState &ball)
      */
     const float positionOut =
         BALL_BALANCE_POSITION_PID_KP_DEG_PER_CM * positionCm;
+    const float absErrorMm = fabsf(positionErrorMm);
     const float positionIntegralOut =
         BALL_BALANCE_POSITION_PID_KI_DEG_PER_CM * positionIntegral;
-
     /*
      * 只有小球正在向目标靠近时才提前刹车。停止距离越大，越早进入
      * 刹车过渡区；增益采用连续插值，避免在阈值处突然跳变。
      */
     float brakeBlend = 0.0f;
     float returnBlend = 0.0f;
-    const float absErrorMm = fabsf(positionErrorMm);
     const float absVelocityMmPerS = fabsf(ball.velocityMmPerS);
     const bool movingTowardTarget =
         positionErrorMm * ball.velocityMmPerS < 0.0f;
@@ -374,4 +437,9 @@ float BeamController::getChassisAccelerationPps2()
 float BeamController::getAccelerationFeedforwardDeg()
 {
     return accelerationFeedforwardDeg;
+}
+
+void BeamController::setChassisTargetSpeed(const float targetSpeedPps)
+{
+    chassisTargetSpeedPps = targetSpeedPps;
 }

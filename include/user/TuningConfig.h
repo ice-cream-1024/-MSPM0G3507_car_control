@@ -63,6 +63,8 @@
 #define H_TRACK_BALL_STOP_TOLERANCE           30LL
 /* 正常减速过慢时保留的最低爬行速度，单位：pps。 */
 #define H_TRACK_BALL_MIN_CREEP_SPEED         30.0f
+/* 刹车提前系数：大于1时提前进入减速，但停车目标位置不变。 */
+#define H_TRACK_BALL_BRAKING_DISTANCE_SCALE  1.70f
 
 /* T4 使用的八路循迹权重，保持原来的参数。 */
 #define TRACKER_WEIGHT_1                       7.0f
@@ -108,7 +110,6 @@
 #define BALL_BALANCE_POSITION_PID_KP_DEG_PER_CM          0.3f
 #define BALL_BALANCE_POSITION_PID_KI_DEG_PER_CM          0.1f
 #define BALL_BALANCE_POSITION_PID_KD_DEG_PER_CM          0.0f
-
 /*
  * 目标位置静态补偿：不同目标位置由于水管挠度、支撑摩擦和机构误差，
  * 即使小球速度为0，也可能需要不同的水管角度才能保持不动。
@@ -121,6 +122,7 @@
 /* 条件积分只在目标附近且小球速度较低时生效。 */
 #define BALL_BALANCE_INTEGRAL_ENABLE_ERROR_MM            80.0f
 #define BALL_BALANCE_INTEGRAL_ENABLE_SPEED_MM_PER_S      20.0f
+#define BALL_BALANCE_INTEGRAL_ENABLE_CHASSIS_SPEED_PPS   50.0f
 #define BALL_BALANCE_INTEGRAL_OUTPUT_LIMIT_DEG            2.0f
 #define BALL_BALANCE_CONTROL_PERIOD_S                    0.020f
 
@@ -144,8 +146,18 @@
 #define BALL_BALANCE_CHASSIS_SPEED_SAMPLE_MS             20U
 /* 底盘加速度一阶滤波系数，范围0~1；越大响应越快但噪声越大。 */
 #define BALL_BALANCE_CHASSIS_ACCELERATION_FILTER_ALPHA   0.25f
+/* 起步目标加速度前馈滤波系数，范围0~1；越大响应越快。 */
+#define BALL_BALANCE_START_ACCELERATION_FILTER_ALPHA     0.65f
+/* 减速目标加速度前馈滤波系数，范围0~1；越大响应越快。 */
+#define BALL_BALANCE_BRAKE_ACCELERATION_FILTER_ALPHA     0.85f
 /* 底盘加速度 -> 水管角度前馈增益，单位：度/(pps/s)。 */
-#define BALL_BALANCE_CHASSIS_ACCELERATION_KA_DEG_PER_PPS_S 0.005f
+#define BALL_BALANCE_CHASSIS_ACCELERATION_KA_DEG_PER_PPS_S 0.0010f
+/* 底盘减速阶段专用前馈增益；刹车惯性较大时单独提高。 */
+#define BALL_BALANCE_CHASSIS_BRAKING_KA_DEG_PER_PPS_S      0.0030f
+/* 起步前馈随底盘实际速度增加而衰减的速度范围，单位：pps。 */
+#define BALL_BALANCE_CHASSIS_ACCELERATION_GAIN_FULL_SPEED_PPS 550.0f
+/* 起步前馈在衰减区间末端保留的最小比例。 */
+#define BALL_BALANCE_CHASSIS_ACCELERATION_GAIN_MIN_SCALE      0.25f
 /* 前馈方向；若起步时补偿方向相反，改为-1.0f。 */
 #define BALL_BALANCE_CHASSIS_ACCELERATION_OUTPUT_SIGN    1.0f
 

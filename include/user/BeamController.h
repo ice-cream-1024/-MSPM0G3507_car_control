@@ -56,6 +56,9 @@ public:
 
     /* 最近一次底盘加速度前馈输出，单位：水管角度。 */
     static float getAccelerationFeedforwardDeg();
+
+    /* 设置底盘目标平均速度，供目标加速度前馈使用，单位：pps。 */
+    static void setChassisTargetSpeed(float targetSpeedPps);
 };
 
 #endif // TISMARTCAR_BEAM_CONTROLLER_H

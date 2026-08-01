@@ -1,5 +1,6 @@
 #include "../../include/user/MotorControl.h"
 
+#include "../../include/user/BeamController.h"
 #include "../../include/user/Encoder.h"
 #include "../../include/user/Imu.h"
 #include "../../include/user/Motor.h"
@@ -187,6 +188,7 @@ void MotorControl::stop() {
     PID_Reset(&straightJiaoduPid);
     Tracker::reset();
     Encoder::reset();
+    BeamController::setChassisTargetSpeed(0.0f);
     Motor::stop();
 }
 
@@ -213,6 +215,8 @@ void MotorControl::moveByTargetSpeed(const float leftTargetSpeed, const float ri
 }
 
 void MotorControl::speedClosedLoopCore(const float leftTargetSpeed, const float rightTargetSpeed) {
+    BeamController::setChassisTargetSpeed(
+        (leftTargetSpeed + rightTargetSpeed) * 0.5f);
     const float leftActualSpeed = Encoder::getLeft(SPEED_SAMPLE_PERIOD_MS);
     const float rightActualSpeed = Encoder::getRight(SPEED_SAMPLE_PERIOD_MS, rightTargetSpeed < 0.0f);
 

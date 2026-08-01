@@ -28,7 +28,7 @@
 
 #define ENABLE_LED_TASK          0
 #define ENABLE_BLUETOOTH_TASK    0
-#define ENABLE_DEBUG_TASK        0
+#define ENABLE_DEBUG_TASK        1
 #define ENABLE_KEY_TASK          0
 #define ENABLE_OLED_TASK         0
 #define ENABLE_ULTRASONIC_TASK   0
@@ -67,6 +67,22 @@
 // 菜单任务只写选择和请求，统一控制任务独占HTrackTask状态和电机。
 static volatile uint8_t hControlMode = 0U;
 static volatile bool hControlFinished = false;
+
+static void sendTypeCPlot(const float *values, const uint8_t count)
+{
+    if (values == nullptr || count == 0U) {
+        return;
+    }
+
+    for (uint8_t i = 0U; i < count; ++i) {
+        if (i > 0U) {
+            TypeCUart::send(",");
+        }
+        TypeCUart::sendFloat(values[i], 2U);
+    }
+    // VOFA+ FireWater协议以换行结束一帧，不使用方括号。
+    TypeCUart::sendLine("");
+}
 
 static void initUserModules() {
     Led::init();
@@ -346,11 +362,29 @@ static void createApplicationTasks() {
     while (true) {
         Bluetooth::sendPendingSliderAck();
 
-        const float encoderValues[2] = {
-            static_cast<float>(Encoder::getLeftTotal()),
-            static_cast<float>(Encoder::getRightTotal()),
+        const VisionBallState ball = Vision::getBallState();
+        const ZdtStepperState stepper = ZdtStepper::getState();
+        const float zdtStateCode =
+            (stepper.online ? 1.0f : 0.0f) +
+            (stepper.enabled ? 2.0f : 0.0f) +
+            (stepper.configured ? 4.0f : 0.0f);
+        const float balanceValues[12] = {
+            ball.ballXMm,
+            ball.velocityMmPerS,
+            BALL_BALANCE_TARGET_X_MM,
+            BeamController::getChassisSpeedPps(),
+            BeamController::getChassisAccelerationPps2(),
+            BeamController::getAccelerationFeedforwardDeg(),
+            BeamController::getPipeRefDeg(),
+            BeamController::getMotorCommandDeg(),
+            stepper.actualAngleDeg,
+            (stepper.online && stepper.enabled && stepper.configured)
+                ? 1.0f
+                : 0.0f,
+            zdtStateCode,
+            static_cast<float>(stepper.lastError),
         };
-        Bluetooth::sendPlot(encoderValues, 2);
+        sendTypeCPlot(balanceValues, 12U);
         vTaskDelay(pdMS_TO_TICKS(100));
     }
 }
