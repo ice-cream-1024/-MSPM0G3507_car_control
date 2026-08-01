@@ -43,7 +43,7 @@
 #define H_TRACK_PID_2_KD                       1.5
 
 /* H题3号循迹 PID：任务5/6 带球循迹，占位同 PID2，按实测改。 */
-#define H_TRACK_PID_3_KP                       106.0
+#define H_TRACK_PID_3_KP                       116.0
 #define H_TRACK_PID_3_KI                       0.0
 #define H_TRACK_PID_3_KD                       0.5
 
